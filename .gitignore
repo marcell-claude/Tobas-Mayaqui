@@ -1,0 +1,7 @@
+node_modules/
+public/
+datos/
+*.respaldo.json
+.superpowers/
+.firebase/
+*.log
