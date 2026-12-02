@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Asistencia Tobas Mayaqui</title>
+<meta name="description" content="Asistencia de bailarines de Tobas Mayaqui">
+<meta name="theme-color" content="#F3F4F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12141C" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tobas Mayaqui">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="app.css?v=__VERSION__">
+</head>
+<body>
+<div id="arranque" class="splash"><img src="logo.jpg" alt="" width="72" height="72"><p>Cargando…</p></div>
+
+<div id="pantalla-aviso" class="wrap" hidden></div>
+
+<div id="pantalla-inicio" class="wrap" hidden>
+  <div class="ini-head"><img class="logo-big" src="logo.jpg" alt="Logo Tobas Mayaqui" width="96" height="96"><h1>Tobas Mayaqui</h1><p>Asistencia de bailarines</p></div>
+  <form class="card stack" id="formCodigo" autocomplete="off">
+    <span class="lbl">Soy estudiante</span>
+    <label class="fld"><span class="small muted">Escribe el código que te dio tu profesor</span>
+      <input type="text" id="codigo" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX" maxlength="11" aria-label="Código de estudiante" class="code-in" required></label>
+    <p class="small err" id="codigoErr" role="alert" hidden></p>
+    <button class="btn primary block" type="submit" id="codigoBtn">Ver mi asistencia</button>
+  </form>
+  <div class="card stack" style="margin-top:12px">
+    <span class="lbl">Soy profesor</span>
+    <p class="small err" id="googleErr" role="alert" hidden></p>
+    <button class="btn block" type="button" id="googleBtn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>Entrar con Google</button>
+  </div>
+  <p class="small muted ini-foot" id="instalarTxt"></p>
+</div>
+
+<div id="pantalla-estudiante" class="wrap" hidden></div>
+
+<div id="app-profesor" hidden>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><img class="logo" src="logo.jpg" alt="Logo Tobas Mayaqui" width="44" height="44"><div><h1>Tobas Mayaqui</h1><p>Asistencia de bailarines</p></div></div>
+    <div class="top-r"><span class="sync" id="sync" role="status"><i></i><span>Conectando…</span></span><button class="btn quiet sm" type="button" data-act="salir">Salir</button></div>
+  </header>
+  <div id="banner"></div>
+
+  <main>
+    <!-- LISTA -->
+    <section id="v-lista">
+      <div class="strip-row" id="stripRow">
+        <button class="sc add" type="button" data-act="nueva">+ Nueva</button>
+        <div class="strip" id="strip" aria-label="Actividades"></div>
+      </div>
+      <div class="note-line" id="stripNote"></div>
+      <div class="card sess">
+        <h2 id="fechaTxt"></h2>
+        <details class="opts" id="opts">
+          <summary>Opciones de esta lista</summary>
+          <div class="opt-body">
+            <p class="small muted" id="regPor"></p>
+            <label class="fld"><span>Nota de la lista</span><textarea id="nota" rows="2" placeholder="Ej.: ensayo corto por lluvia"></textarea></label>
+            <div class="fld" id="movBox"><span>Corregir fecha o actividad</span>
+              <div class="row2"><input type="date" id="movFecha" aria-label="Nueva fecha"><select id="movTipo" aria-label="Nueva actividad"></select></div>
+              <button class="btn sm" id="movBtn" type="button">Mover lista</button>
+            </div>
+            <button class="btn sm danger" id="delBtn" type="button">Eliminar esta actividad</button>
+          </div>
+        </details>
+      </div>
+
+      <div id="listTools">
+        <div class="chips" id="catChips"></div>
+        <div class="sticky">
+          <input type="search" id="q" placeholder="Buscar bailarín" aria-label="Buscar bailarín" autocomplete="off">
+          <div class="bar" aria-hidden="true"><i class="p" id="barP"></i><i class="f" id="barF"></i><i class="j" id="barJ"></i><i class="n" id="barN"></i></div>
+          <div class="sumline"><span id="sumTxt"></span><button class="chip" id="soloSin" type="button" aria-pressed="false">Solo sin marcar</button></div>
+        </div>
+        <p class="legend">P presente · T tarde · J justificada · F falta · si no debía venir, déjalo sin marcar · toca un nombre para agregar un motivo</p>
+        <div id="quick"></div>
+      </div>
+      <div id="rows"></div>
+    </section>
+
+    <!-- PANEL -->
+    <section id="v-panel" hidden></section>
+
+    <!-- BAILARINES -->
+    <section id="v-bailarines" hidden>
+      <div class="card stack">
+        <span class="lbl">Agregar bailarín</span>
+        <form id="addForm" class="stack" autocomplete="off">
+          <input type="text" id="addName" placeholder="Nombre y apellido" aria-label="Nombre del bailarín" required>
+          <input type="text" id="addCat" list="catList" placeholder="Categoría (opcional)" aria-label="Categoría">
+          <button class="btn primary block" type="submit">Agregar</button>
+        </form>
+        <datalist id="catList"></datalist>
+        <details class="sub">
+          <summary>Pegar varios nombres a la vez</summary>
+          <div class="stack" style="margin-top:6px">
+            <p class="small muted">Un nombre por línea. Puedes copiar la columna de nombres de tu Excel y pegarla aquí.</p>
+            <textarea id="bulkText" rows="6" aria-label="Lista de nombres" placeholder="Nombre Apellido&#10;Nombre Apellido"></textarea>
+            <input type="text" id="bulkCat" list="catList" placeholder="Categoría para todos (opcional)" aria-label="Categoría para todos">
+            <button class="btn primary block" id="bulkBtn" type="button">Agregar nombres</button>
+          </div>
+        </details>
+      </div>
+
+      <h2 class="sec">Activos · <span id="actCount">0</span></h2>
+      <ul id="rosterList" class="rlist"></ul>
+      <div id="bajaWrap" hidden>
+        <h2 class="sec">Dados de baja · <span id="bajaCount">0</span></h2>
+        <ul id="bajaList" class="rlist"></ul>
+        <p class="small muted" style="margin-top:8px">Su historial se conserva, pero no aparecen al pasar lista ni en los porcentajes.</p>
+      </div>
+
+      <h2 class="sec">Códigos de estudiantes</h2>
+      <div class="card stack">
+        <p class="small muted">Cada bailarín entra con su código para ver solo su asistencia. Toca un nombre en la lista de arriba o en el Panel para ver, copiar o cambiar su código.</p>
+        <button class="btn block" type="button" data-act="copiarCodigos">Copiar todos los códigos</button>
+      </div>
+
+      <h2 class="sec">Profesores</h2>
+      <div class="card stack">
+        <p class="small muted">Pueden pasar lista y modificar todo. Entran con su cuenta de Google.</p>
+        <ul id="profList" class="rlist"></ul>
+        <form id="profForm" class="stack" autocomplete="off">
+          <input type="email" id="profCorreo" placeholder="correo@gmail.com" aria-label="Correo del profesor" required>
+          <input type="text" id="profNombre" placeholder="Nombre (opcional)" aria-label="Nombre del profesor">
+          <button class="btn block" type="submit">Agregar profesor</button>
+        </form>
+      </div>
+
+      <h2 class="sec">Cómo se calcula</h2>
+      <div class="card stack">
+        <label class="fld"><span class="small muted">Asistencia mínima esperada (%)</span><input type="number" id="minimo" min="1" max="100" inputmode="numeric"></label>
+        <label class="chk"><input type="checkbox" id="justif"><span>Las faltas justificadas no bajan el porcentaje</span></label>
+        <p class="small muted">Llegar tarde cuenta como asistencia. Quien queda sin marcar en una lista no cuenta en esa lista.</p>
+      </div>
+
+      <h2 class="sec">Respaldo</h2>
+      <div class="card stack" id="backupBox"></div>
+    </section>
+  </main>
+</div>
+
+<div id="ficha" class="sheet-wrap" hidden></div>
+<div id="nueva" class="sheet-wrap" hidden></div>
+
+
+<nav class="tabs" aria-label="Secciones">
+  <div class="tabs-in">
+    <button class="tab" type="button" data-tab="lista"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17"/></svg>Lista</button>
+    <button class="tab" type="button" data-tab="panel"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Panel</button>
+    <button class="tab" type="button" data-tab="bailarines"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.8M18 14.5c2 .7 3.5 2.7 3.5 5.5"/></svg>Bailarines</button>
+  </div>
+</nav>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="app.js?v=__VERSION__"></script>
+</body>
+</html>

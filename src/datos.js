@@ -35,6 +35,7 @@ function lotes(db) {
 export function crearDatos(db) {
   const crudo = { bailarines: {}, listas: {}, config: {}, profesores: [] };
   const pendiente = { b: false, l: false, c: false, p: false };
+  const recibido = { b: false, l: false };
   let estado = construir();
 
   function construir() {
@@ -59,7 +60,8 @@ export function crearDatos(db) {
       dancers, sessions,
       config: { ...CONFIG_DEF, ...crudo.config },
       profesores: crudo.profesores.slice(),
-      pendientes: Object.values(pendiente).some(Boolean)
+      pendientes: Object.values(pendiente).some(Boolean),
+      cargado: recibido.b && recibido.l
     };
   }
 
@@ -69,11 +71,11 @@ export function crearDatos(db) {
     const subs = [
       onSnapshot(collection(db, 'bailarines'), opts, (sn) => {
         const m = {}; sn.forEach((d) => { m[d.id] = d.data(); });
-        crudo.bailarines = m; pendiente.b = sn.metadata.hasPendingWrites; emitir();
+        crudo.bailarines = m; recibido.b = true; pendiente.b = sn.metadata.hasPendingWrites; emitir();
       }, onError),
       onSnapshot(collection(db, 'listas'), opts, (sn) => {
         const m = {}; sn.forEach((d) => { m[d.id] = d.data(); });
-        crudo.listas = m; pendiente.l = sn.metadata.hasPendingWrites; emitir();
+        crudo.listas = m; recibido.l = true; pendiente.l = sn.metadata.hasPendingWrites; emitir();
       }, onError),
       onSnapshot(doc(db, 'config', 'main'), opts, (sn) => {
         crudo.config = sn.exists() ? sn.data() : {}; pendiente.c = sn.metadata.hasPendingWrites; emitir();
