@@ -1,0 +1,19 @@
+{
+  "name": "tobas-mayaqui-asistencia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/codigos.test.mjs tests/calculo.test.mjs tests/migracion.test.mjs",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/reglas.test.mjs\"",
+    "test:datos": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/datos.test.mjs\"",
+    "test:e2e": "npm run build && firebase emulators:exec --only firestore,auth --project demo-tobas \"node --test tests/e2e.test.mjs\"",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "esbuild": "0.25.10",
+    "firebase": "12.6.0",
+    "firebase-tools": "15.37.0",
+    "jspdf": "3.0.3"
+  }
+}
