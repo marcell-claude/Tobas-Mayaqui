@@ -20,14 +20,14 @@ El código de este repositorio es público, pero **los datos no**.
    **reemplazando `__CORREO_DUENO__` por tu Gmail en minúsculas**, y toca **Publicar**.
 4. Menú **Compilación → Authentication → Comenzar**. En **Método de acceso**, activa **Google**
    (elige tu correo como correo de asistencia) y guarda.
-5. En **Authentication → Configuración → Dominios autorizados**, agrega `TU-USUARIO.github.io`.
+5. En **Authentication → Configuración → Dominios autorizados**, agrega `marcell-claude.github.io`.
 6. En **Configuración del proyecto** (engranaje) → **Tus apps** → ícono **`</>`** (Web), ponle un nombre
    y registra la app. Copia los valores de `firebaseConfig` en `src/config.js`.
 
 ### 2. Publicar en GitHub Pages
 1. En el repositorio: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. Cada vez que se sube un cambio a la rama `main`, la app se publica sola en
-   `https://TU-USUARIO.github.io/tobas-mayaqui/`.
+   `https://marcell-claude.github.io/Tobas-Mayaqui/`.
 
 ### 3. Traer los datos de la app anterior
 1. Entra a la app nueva como profesor.
