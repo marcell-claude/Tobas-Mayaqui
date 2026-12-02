@@ -1,0 +1,34 @@
+rules_version = '2';
+// Reglas de Asistencia Tobas Mayaqui.
+// Antes de pegarlas en la consola de Firebase, reemplaza __CORREO_DUENO__ por tu Gmail en minúsculas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() {
+      return request.auth.token.email.lower();
+    }
+    function esProfesor() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (correo() == '__CORREO_DUENO__'
+            || exists(/databases/$(database)/documents/profesores/$(correo())));
+    }
+
+    // Ficha de cada bailarín. Su id es el código secreto: quien lo conoce puede leer
+    // esa ficha y nada más (no se permite listar la colección).
+    match /bailarines/{codigo} {
+      allow get: if true;
+      allow list, delete: if esProfesor();
+      allow create, update: if esProfesor() && codigo.matches('^[A-HJ-NP-Z2-9]{8}$');
+    }
+    match /listas/{id} {
+      allow read, write: if esProfesor();
+    }
+    match /profesores/{c} {
+      allow read, write: if esProfesor();
+    }
+    match /config/{d} {
+      allow get: if true;
+      allow list, write: if esProfesor();
+    }
+  }
+}
