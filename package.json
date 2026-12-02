@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/codigos.test.mjs tests/calculo.test.mjs tests/migracion.test.mjs",
-    "test:reglas": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/reglas.test.mjs\"",
-    "test:datos": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/datos.test.mjs\"",
-    "test:e2e": "npm run build && firebase emulators:exec --only firestore,auth --project demo-tobas \"node --test tests/e2e.test.mjs\"",
-    "build": "node scripts/build.mjs"
+    "test:emu": "npm run build && firebase emulators:exec --only firestore,auth --project demo-tobas \"node --test --test-concurrency=1 tests/reglas.test.mjs tests/datos.test.mjs tests/e2e.test.mjs\"",
+    "test:todo": "npm test && npm run test:emu",
+    "build": "node scripts/build.mjs",
+    "emuladores": "firebase emulators:start --only firestore,auth --project demo-tobas",
+    "servir": "node scripts/servir.mjs public"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",
