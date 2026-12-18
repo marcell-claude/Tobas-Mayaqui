@@ -3,6 +3,7 @@
 import { pct } from '../calculo.js';
 import { formatearCodigo } from '../codigos.js';
 import { esSid } from '../listas.js';
+import { iniciarBloquesAdmin } from './bloques-admin.js';
 import {
   TIPOS, EST, $, esc, norm, todayStr, addDays, capi, fmtLong, fmtFull, fmtDow, fmtShort, fmtTime,
   splitSid, lvl, toast, descargar, copiar, logoBloque
@@ -14,6 +15,7 @@ const VACIO = { dancers: {}, sessions: {}, bloques: [], config: { minimo: 75, ju
 
 export function iniciarProfesor({ datos, yo, salir }) {
   const correo = yo.correo, esAdmin = yo.rol === 'admin';
+  const VISTAS = esAdmin ? ['lista', 'panel', 'bailarines', 'bloques'] : ['lista', 'panel', 'bailarines'];
   const S = {
     real: VACIO, ready: false, sinPermiso: false,
     view: 'lista', sid: datos.proponerSid(todayStr(), 'ensayo'), busca: '', bf: '', soloSin: false, expanded: null,
@@ -583,9 +585,10 @@ export function iniciarProfesor({ datos, yo, salir }) {
   const FIJOS = ['q', 'addName', 'bulkText'];
   function typing() { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|number|date|email)$/.test(a.type))) && !FIJOS.includes(a.id); }
   function renderView() {
-    ['lista', 'panel', 'bailarines'].forEach((v) => { $('#v-' + v).hidden = S.view !== v; });
+    VISTAS.forEach((v) => { $('#v-' + v).hidden = S.view !== v; });
     document.querySelectorAll('.tab').forEach((b) => { if (b.dataset.tab === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    if (S.view === 'lista') renderLista(); else if (S.view === 'panel') renderPanel(); else renderRoster();
+    if (S.view === 'lista') renderLista(); else if (S.view === 'panel') renderPanel();
+    else if (S.view === 'bloques') bloquesAdmin.dibujar(); else renderRoster();
     renderFicha();
   }
   function renderAll(fromSnap) {
@@ -594,7 +597,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
     renderView();
   }
   function setView(v) {
-    if (['lista', 'panel', 'bailarines'].indexOf(v) < 0) v = 'lista';
+    if (VISTAS.indexOf(v) < 0) v = 'lista';
     S.view = v; S.editing = null; S.expanded = null; S.ficha = null; S.nueva = null; renderNueva();
     if (location.hash.slice(1) !== v) { try { history.replaceState(null, '', '#' + v); } catch (e) { /* nada */ } }
     renderAll(); window.scrollTo(0, 0);
@@ -859,10 +862,14 @@ export function iniciarProfesor({ datos, yo, salir }) {
 
   /* ---------- arranque ---------- */
   $('#movTipo').innerHTML = Object.keys(TIPOS).map((k) => '<option value="' + k + '">' + TIPOS[k] + '</option>').join('');
-  const h0 = location.hash.slice(1); if (['lista', 'panel', 'bailarines'].indexOf(h0) >= 0) S.view = h0;
+  const bloquesAdmin = esAdmin ? iniciarBloquesAdmin({ datos, yo, obtenerEstado: () => S.real, alCambiar: () => renderAll() }) : null;
+  document.querySelector('.tab[data-tab="bloques"]').hidden = !esAdmin;
+  const h0 = location.hash.slice(1); if (VISTAS.indexOf(h0) >= 0) S.view = h0;
   renderAll();
   const detener = datos.suscribir((estado) => {
-    S.real = estado; S.ready = true;
+    // Solo se puede modificar con los datos completos (confirmados por el servidor, o la copia
+    // local si no hay conexión): con datos a medias, "Todos los bloques" podría quedar incompleto.
+    S.real = estado; S.ready = S.ready || estado.cargado;
     if (esAdmin && estado.cargado && Number(estado.config.esquema) !== 2 && !S.migracion) {
       S.migracion = 'corriendo';
       datos.migrarABloques()

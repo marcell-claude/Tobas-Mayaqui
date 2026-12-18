@@ -64,6 +64,13 @@ async function profesor(ctx, email = DUENO, q = '?nosw') {
   return p;
 }
 const fila = (p, nombre) => p.locator('li.row', { hasText: nombre });
+// Entra como profesor y espera a que la app tenga sus datos completos.
+async function entrar(ctx, email = DUENO) {
+  const p = await profesor(ctx, email);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.waitForFunction(() => document.querySelector('#sync').textContent.includes('Guardado'));
+  return p;
+}
 async function conDb(fn) { let r; await env.withSecurityRulesDisabled(async (ctx) => { r = await fn(ctx.firestore()); }); return r; }
 async function esperarQue(fn, ms = 15000) {
   const t = Date.now();
@@ -77,8 +84,7 @@ async function esperarQue(fn, ms = 15000) {
 
 test('al entrar el dueño, los datos antiguos pasan a Auqakuna', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   const r = await esperarQue(() => conDb(async (db) => {
     const cfg = (await getDoc(doc(db, 'config/main'))).data();
     if (!cfg || cfg.esquema !== 2) return null;
@@ -97,8 +103,7 @@ test('al entrar el dueño, los datos antiguos pasan a Auqakuna', async () => {
 
 test('el profesor marca asistencia y motivo, y se guarda', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await p.click(`[data-sess="${S27}"]`);
   await fila(p, 'Beto Soto').locator('button[data-v="T"]').click();
   await esperarFicha('BBBB3333', (f) => f.registros[S27]?.e === 'T');
@@ -191,8 +196,7 @@ test('la guía ve en la lista solo a los bailarines de su bloque', async () => {
     await setDoc(doc(db, 'profesores/guia@t.cl'), { nombre: 'Lucía', rol: 'guia', bloque: BB });
   });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx, 'guia@t.cl');
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx, 'guia@t.cl');
   await p.click(`[data-sess="${S27}"]`);
   await p.waitForSelector('li.row:has-text("Camila Rojas")');
   const nombres = await p.locator('li.row .n').allTextContents();
@@ -211,8 +215,7 @@ const nombresVisibles = (p) => p.locator('li.row .n').allTextContents();
 
 test('el administrador crea un ensayo extra solo para Sumaqwarmi', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await p.click('[data-act="nueva"]');
   await p.fill('#nOtra', '2026-11-29');
   await p.click('[data-act="nOtra"]');
@@ -228,8 +231,7 @@ test('el administrador crea un ensayo extra solo para Sumaqwarmi', async () => {
 
 test('en un ensayo conjunto el administrador ve un grupo por bloque y puede filtrar', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await abrirLista(p, S27);
   const grupos = await p.locator('.gh').allTextContents();
   assert.equal(grupos.length, 2);
@@ -242,8 +244,7 @@ test('en un ensayo conjunto el administrador ve un grupo por bloque y puede filt
 
 test('la guía solo edita las actividades de su bloque y crea las suyas', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx, 'guia@t.cl');
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx, 'guia@t.cl');
   await p.waitForFunction(() => /Ves solo a Sumaqwarmi/.test(document.querySelector('#pillBloque').textContent));
   await abrirLista(p, S27);
   await p.click('#opts summary');
@@ -268,8 +269,7 @@ test('la guía solo edita las actividades de su bloque y crea las suyas', async 
 test('el administrador agrega bloques a una actividad y no puede quitar uno con marcas', async () => {
   await conDb((db) => setDoc(doc(db, `bloques/${BC}`), { nombre: 'Alkamari', color: '#16756A', logo: '', orden: 2 }));
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await abrirLista(p, EXTRA);
   await p.click('#opts summary');
   await p.click(`[data-conv="${BC}"]`);
@@ -291,8 +291,7 @@ test('al abrir, el administrador ve la actividad de hoy', async () => {
     await setDoc(doc(db, `listas/${hoy}_ensayo`), { fecha: hoy, tipo: 'ensayo', bloques: [au, BB], titulo: '', nota: '', by: {}, updatedAt: 'a' });
   });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await p.waitForSelector(`[data-sess="${hoy}_ensayo"][aria-pressed="true"]`, { timeout: 8000 });
   await p.screenshot({ path: `${FOTOS}/e2e-admin-hoy.png` });
   await ctx.close();
@@ -305,8 +304,7 @@ async function fichaPorNombre(nombre) {
 
 test('el administrador agrega un bailarín a Alkamari y luego lo cambia de bloque', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await p.click('[data-tab="bailarines"]');
   await p.waitForSelector(`#addBloque option[value="${BC}"]`, { state: 'attached' });
   await p.fill('#addName', 'Hugo Condori');
@@ -324,8 +322,7 @@ test('el administrador agrega un bailarín a Alkamari y luego lo cambia de bloqu
 
 test('la guía agrega bailarines a su bloque y no ve el cálculo ni el respaldo', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const p = await profesor(ctx, 'guia@t.cl');
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx, 'guia@t.cl');
   await p.click('[data-tab="bailarines"]');
   assert.equal(await p.isVisible('#addBloque'), false);
   assert.equal(await p.isVisible('#secCalculo'), false);
@@ -341,8 +338,7 @@ test('la guía agrega bailarines a su bloque y no ve el cálculo ni el respaldo'
 
 test('el panel muestra la asistencia por bloque y el Excel trae la columna Bloque', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
-  const p = await profesor(ctx);
-  await p.waitForSelector('#app-profesor:not([hidden])');
+  const p = await entrar(ctx);
   await p.click('[data-tab="panel"]');
   await p.waitForFunction(() => document.querySelectorAll('#pBloque option').length === 4);
   assert.match(await p.textContent('#v-panel'), /Por bloque/);
@@ -353,5 +349,107 @@ test('el panel muestra la asistencia por bloque y el Excel trae la columna Bloqu
   const csv = readFileSync(await dl.path(), 'utf8');
   assert.match(csv.split('\n')[0], /"Bloque"/);
   assert.match(csv, /"Camila Rojas";"Sumaqwarmi"/);
+  await ctx.close();
+});
+
+const leerDoc = (ruta) => conDb(async (db) => { const s = await getDoc(doc(db, ruta)); return s.exists() ? s.data() : null; });
+async function abrirBloques(p) {
+  await p.click('[data-tab="bloques"]');
+  await p.waitForFunction(() => document.querySelectorAll('#v-bloques [data-eb]').length >= 3);
+}
+
+test('el administrador sube el logo de Sumaqwarmi y le cambia el color', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  await abrirBloques(p);
+  await p.click(`[data-eb="${BB}"]`);
+  await p.setInputFiles('#logoIn', 'static/icono-192.png');
+  await p.waitForSelector('#hojaBloque img.lg.xl');
+  await p.click('[data-col="#2F5BB7"]');
+  await p.click('[data-act="bGuardar"]');
+  const b = await esperarQue(async () => { const d = await leerDoc(`bloques/${BB}`); return d && d.color === '#2F5BB7' ? d : null; });
+  assert.match(b.logo, /^data:image\/png;base64,/);
+  await p.click('[data-tab="lista"]');
+  await abrirLista(p, S27);
+  await p.waitForSelector('.gh img.lg');
+  await ctx.close();
+});
+
+test('un logo de foto grande y con mucho detalle se guarda igual', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  const b64 = await p.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 1200;
+    const x = c.getContext('2d'), img = x.createImageData(1200, 1200);
+    for (let i = 0; i < img.data.length; i++) img.data[i] = (Math.random() * 256) | 0;
+    x.putImageData(img, 0, 0);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await abrirBloques(p);
+  await p.click(`[data-eb="${BC}"]`);
+  await p.setInputFiles('#logoIn', { name: 'ruido.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await p.waitForSelector('#hojaBloque img.lg.xl');
+  await p.click('[data-act="bGuardar"]');
+  const b = await esperarQue(async () => { const d = await leerDoc(`bloques/${BC}`); return d && d.logo ? d : null; });
+  assert.match(b.logo, /^data:image\/(png|jpeg);base64,/);
+  assert.ok(b.logo.length <= 200000, String(b.logo.length));
+  await ctx.close();
+});
+
+test('asignar el guía de Alkamari crea su perfil y cambiarlo borra el anterior', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  await abrirBloques(p);
+  await p.click(`[data-eb="${BC}"]`);
+  await p.fill('#bGuiaCorreo', 'Guia2@t.cl');
+  await p.fill('#bGuiaNombre', 'Pablo');
+  await p.click('[data-act="bGuardar"]');
+  const g = await esperarQue(() => leerDoc('profesores/guia2@t.cl'));
+  assert.equal(g.rol, 'guia');
+  assert.equal(g.bloque, BC);
+  await p.waitForSelector('#hojaBloque', { state: 'hidden' });
+  await p.click(`[data-eb="${BC}"]`);
+  assert.equal(await p.inputValue('#bGuiaCorreo'), 'guia2@t.cl');
+  await p.fill('#bGuiaCorreo', 'guia3@t.cl');
+  await p.click('[data-act="bGuardar"]');
+  await esperarQue(() => leerDoc('profesores/guia3@t.cl'));
+  await esperarQue(async () => (await leerDoc('profesores/guia2@t.cl')) === null);
+  await ctx.close();
+});
+
+test('mover un bailarín, crear un bloque y eliminar solo uno vacío', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  await abrirBloques(p);
+  await p.click(`[data-eb="${BB}"]`);
+  const hugo = await fichaPorNombre('Hugo Condori');
+  await p.selectOption(`[data-mv="${hugo.id}"]`, BC);
+  await esperarQue(async () => (await fichaPorNombre('Hugo Condori')).bloque === BC);
+  assert.equal(await p.locator('[data-act="bEliminar"]').count(), 0);
+  await p.click('[data-act="bCerrar"]');
+  await p.click('[data-act="bNuevo"]');
+  await p.fill('#bNombre', 'Prueba');
+  await p.click('[data-act="bGuardar"]');
+  await p.waitForSelector('#v-bloques .bc:has-text("Prueba")');
+  await p.locator('#v-bloques .bc', { hasText: 'Prueba' }).locator('[data-eb]').click();
+  await p.click('[data-act="bEliminar"]');
+  await p.click('[data-act="bEliminar"]');
+  await p.waitForSelector('#v-bloques .bc:has-text("Prueba")', { state: 'detached' });
+  const nombres = await conDb(async (db) => (await getDocs(collection(db, 'bloques'))).docs.map((d) => d.data().nombre));
+  assert.ok(!nombres.includes('Prueba'));
+  await ctx.close();
+});
+
+test('agregar y quitar un administrador', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  await abrirBloques(p);
+  await p.fill('#adminCorreo', 'admin3@t.cl');
+  await p.fill('#adminNombre', 'Rosa');
+  await p.click('#adminForm button[type="submit"]');
+  assert.equal((await esperarQue(() => leerDoc('profesores/admin3@t.cl'))).rol, 'admin');
+  await p.click('[data-quitaradmin="admin3@t.cl"]');
+  await p.click('[data-quitaradmin="admin3@t.cl"]');
+  await esperarQue(async () => (await leerDoc('profesores/admin3@t.cl')) === null);
   await ctx.close();
 });
