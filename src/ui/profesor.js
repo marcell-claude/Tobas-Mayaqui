@@ -108,11 +108,11 @@ export function iniciarProfesor({ datos, correo, salir }) {
     if (nid === id) { toast('La lista ya tiene esa fecha y actividad.'); return; }
     if (sessExists(nid)) { toast('Ya hay una lista de ' + TIPOS[nt] + ' ese día. Elimínala primero o elige otra fecha.'); return; }
     const old = splitSid(id);
-    w(datos.moverLista(id, nid), 'No se pudo mover la lista. Revisa la conexión.').catch(callar);
+    w(datos.moverLista(id, nf, nt).guardado, 'No se pudo mover la lista. Revisa la conexión.').catch(callar);
     S.fecha = nf; S.tipo = nt; $('#opts').open = false; renderAll();
     toast('Lista movida al ' + fmtDow(nf) + '.', 'Deshacer', () => {
       S.fecha = old.fecha; S.tipo = old.tipo;
-      w(datos.moverLista(nid, id)).catch(callar);
+      w(datos.moverLista(nid, old.fecha, old.tipo).guardado).catch(callar);
       renderAll();
     });
   }
@@ -304,7 +304,7 @@ export function iniciarProfesor({ datos, correo, salir }) {
     const made = dates.filter((f) => !sessExists(f + '_' + N.tipo)).map((f) => ({ fecha: f, tipo: N.tipo, titulo }));
     S.nueva = null; renderNueva();
     if (!made.length) { toast('Esas actividades ya existen.'); return; }
-    w(datos.crearListas(made, correo), 'No se pudo crear la actividad. Revisa la conexión.').catch(callar);
+    w(datos.crearListas(made, correo).guardado, 'No se pudo crear la actividad. Revisa la conexión.').catch(callar);
     const first = made.filter((x) => x.fecha === todayStr())[0] || made[0];
     S.fecha = first.fecha; S.tipo = first.tipo; S.picked = true; S.expanded = null; S.armed = null; S.soloSin = false;
     renderAll();
@@ -751,7 +751,7 @@ export function iniciarProfesor({ datos, correo, salir }) {
     const c = $('#profCorreo').value.trim().toLowerCase(), n = $('#profNombre').value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) { toast('Escribe un correo válido.'); return; }
     if (!guardWrite()) return;
-    w(datos.agregarProfesor(c, n, correo)).catch(callar);
+    w(datos.guardarProfesor(c, { nombre: n, rol: 'admin' }, correo)).catch(callar);
     $('#profCorreo').value = ''; $('#profNombre').value = '';
     toast('Profesor agregado. Ya puede entrar con su cuenta de Google.');
   });
