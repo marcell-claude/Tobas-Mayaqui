@@ -1,6 +1,6 @@
 // Genera la carpeta public/ lista para publicar en GitHub Pages.
 import { build } from 'esbuild';
-import { rmSync, mkdirSync, readFileSync, writeFileSync, cpSync, readdirSync, statSync } from 'node:fs';
+import { rmSync, mkdirSync, readFileSync, writeFileSync, cpSync, readdirSync, statSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -29,8 +29,12 @@ for (const f of listar(OUT).sort()) hash.update(f).update(readFileSync(join(OUT,
 hash.update(readFileSync('src/ui/plantilla.html')).update(readFileSync('static/sw.js'));
 const version = hash.digest('hex').slice(0, 10);
 
+// El código y los estilos llevan la versión en el nombre: así un teléfono con la app instalada
+// (y el service worker de la versión anterior) no puede servir una copia vieja con la página nueva.
+renameSync(join(OUT, 'app.js'), join(OUT, 'app-' + version + '.js'));
+renameSync(join(OUT, 'app.css'), join(OUT, 'app-' + version + '.css'));
 writeFileSync(join(OUT, 'index.html'), readFileSync('src/ui/plantilla.html', 'utf8').replaceAll('__VERSION__', version));
-const archivos = ['./', ...listar(OUT).filter((f) => f !== 'index.html' && f !== 'sw.js' && f !== '.nojekyll' && (!f.startsWith('partes/') || f.startsWith('partes/chunk-'))).map((f) => f === 'app.js' || f === 'app.css' ? f + '?v=' + version : f)];
+const archivos = ['./', ...listar(OUT).filter((f) => f !== 'index.html' && f !== 'sw.js' && f !== '.nojekyll' && (!f.startsWith('partes/') || f.startsWith('partes/chunk-')))];
 writeFileSync(join(OUT, 'sw.js'), readFileSync('static/sw.js', 'utf8').replace('__VERSION__', version).replace('__ARCHIVOS__', JSON.stringify(archivos)));
 writeFileSync(join(OUT, '.nojekyll'), '');
 console.log('Listo: public/ versión ' + version + ' (' + listar(OUT).length + ' archivos)');

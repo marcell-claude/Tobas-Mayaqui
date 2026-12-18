@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/codigos.test.mjs tests/calculo.test.mjs tests/migracion.test.mjs tests/listas.test.mjs tests/bloques.test.mjs tests/estudiante.test.mjs",
-    "test:emu": "npm run build && firebase emulators:exec --only firestore,auth --project demo-tobas \"node --test --test-concurrency=1 tests/reglas.test.mjs tests/datos.test.mjs tests/e2e.test.mjs\"",
+    "test:emu": "npm run build && firebase emulators:exec --only firestore,auth --project demo-tobas \"node --test --test-concurrency=1 tests/reglas.test.mjs tests/datos.test.mjs tests/e2e.test.mjs tests/actualizacion.test.mjs\"",
     "test:todo": "npm test && npm run test:emu",
     "build": "node scripts/build.mjs",
     "emuladores": "firebase emulators:start --only firestore,auth --project demo-tobas",
