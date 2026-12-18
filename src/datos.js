@@ -107,6 +107,12 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
   const refB = (c) => doc(db, 'bailarines', c);
   const refL = (sid) => doc(db, 'listas', sid);
   const ocupados = () => new Set(Object.keys(estado.sessions).concat(Object.keys(crudo.listas)));
+  // Id para una actividad nueva. Un guía no ve las listas de otros bloques, así que sus actividades
+  // siempre llevan sufijo para no chocar con una lista que existe pero no puede leer.
+  function proponerSid(fecha, tipo, usados = ocupados()) {
+    const base = fecha + '_' + tipo;
+    return nuevoSid(fecha, tipo, (s) => usados.has(s) || (!admin && s === base));
+  }
 
   // Registra quién tocó la lista. Si la lista no existe todavía, la crea con los bloques por defecto.
   function tocarLista(lote, sid, quien, extra = {}) {
@@ -151,7 +157,7 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
   function crearListas(items, quien) {
     const b = writeBatch(db), usados = ocupados(), sids = [];
     for (const it of items) {
-      const sid = nuevoSid(it.fecha, it.tipo, (s) => usados.has(s));
+      const sid = proponerSid(it.fecha, it.tipo, usados);
       usados.add(sid); sids.push(sid);
       b.set(refL(sid), {
         fecha: it.fecha, tipo: it.tipo, titulo: String(it.titulo || '').slice(0, 80), nota: '',
@@ -169,7 +175,7 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
   function moverLista(sid, fecha, tipo) {
     const usados = ocupados();
     usados.delete(sid);
-    const nuevo = nuevoSid(fecha, tipo, (s) => usados.has(s));
+    const nuevo = proponerSid(fecha, tipo, usados);
     const l = lotes(db);
     for (const [c, x] of conRegistro(sid)) {
       l.op((b) => b.update(refB(c),
@@ -441,7 +447,7 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
   }
 
   return {
-    suscribir, estado: () => estado,
+    suscribir, estado: () => estado, proponerSid: (fecha, tipo) => proponerSid(fecha, tipo),
     marcar, motivo, nota, crearListas, moverLista, eliminarLista, ponerLista, cambiarBloquesLista,
     agregarBailarines, editarBailarin, cambiarCodigo,
     crearBloque, editarBloque, eliminarBloque,

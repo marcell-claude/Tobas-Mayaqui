@@ -52,6 +52,7 @@
   <main>
     <!-- LISTA -->
     <section id="v-lista">
+      <p class="pill" id="pillBloque" hidden></p>
       <div class="strip-row" id="stripRow">
         <button class="sc add" type="button" data-act="nueva">+ Nueva</button>
         <div class="strip" id="strip" aria-label="Actividades"></div>
@@ -59,11 +60,16 @@
       <div class="note-line" id="stripNote"></div>
       <div class="card sess">
         <h2 id="fechaTxt"></h2>
+        <div class="tags" id="tagsLista"></div>
         <details class="opts" id="opts">
           <summary>Opciones de esta lista</summary>
           <div class="opt-body">
             <p class="small muted" id="regPor"></p>
             <label class="fld"><span>Nota de la lista</span><textarea id="nota" rows="2" placeholder="Ej.: ensayo corto por lluvia"></textarea></label>
+            <div class="fld" id="convBox" hidden><span>Bloques convocados</span>
+              <div class="chips" id="convChips" style="margin:0"></div>
+              <span class="small muted">Puedes agregar bloques. Quitar uno solo se puede si sus bailarines aún no tienen marca en esta actividad.</span>
+            </div>
             <div class="fld" id="movBox"><span>Corregir fecha o actividad</span>
               <div class="row2"><input type="date" id="movFecha" aria-label="Nueva fecha"><select id="movTipo" aria-label="Nueva actividad"></select></div>
               <button class="btn sm" id="movBtn" type="button">Mover lista</button>

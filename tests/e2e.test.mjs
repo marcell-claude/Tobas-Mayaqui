@@ -7,12 +7,14 @@ import { createRequire } from 'node:module';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, collection, updateDoc } from 'firebase/firestore';
 import { servir } from '../scripts/servir.mjs';
+import { fechaLocal } from '../src/listas.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DUENO = 'dueno@test.cl';
 const URL0 = 'http://127.0.0.1:5173/';
 const S25 = '2026-11-25_ensayo', S27 = '2026-11-27_ensayo';
-const BB = 'BB0000000000000000bb';
+const BB = 'BB0000000000000000bb', BC = 'BC0000000000000000cc';
+const EXTRA = '2026-11-29_ensayo';
 const FOTOS = '.superpowers/shots';
 let env, srv, browser;
 
@@ -198,5 +200,100 @@ test('la guía ve en la lista solo a los bailarines de su bloque', async () => {
   await fila(p, 'Camila Rojas').locator('button[data-v="P"]').click();
   await esperarFicha('CCCC4444', (f) => f.registros[S27]?.e === 'P');
   await p.screenshot({ path: `${FOTOS}/e2e-guia.png` });
+  await ctx.close();
+});
+
+async function abrirLista(p, sid) {
+  await p.click(`[data-sess="${sid}"]`);
+  await p.waitForSelector(`[data-sess="${sid}"][aria-pressed="true"]`);
+}
+const nombresVisibles = (p) => p.locator('li.row .n').allTextContents();
+
+test('el administrador crea un ensayo extra solo para Sumaqwarmi', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.click('[data-act="nueva"]');
+  await p.fill('#nOtra', '2026-11-29');
+  await p.click('[data-act="nOtra"]');
+  await p.click('[data-nb="*"]');
+  await p.click(`[data-nb="${BB}"]`);
+  await p.click('[data-act="nCrear"]');
+  await p.waitForSelector(`[data-sess="${EXTRA}"][aria-pressed="true"]`);
+  assert.deepEqual(await nombresVisibles(p), ['Camila Rojas']);
+  const l = await esperarQue(() => conDb(async (db) => (await getDoc(doc(db, `listas/${EXTRA}`))).data()));
+  assert.deepEqual(l.bloques, [BB]);
+  await ctx.close();
+});
+
+test('en un ensayo conjunto el administrador ve un grupo por bloque y puede filtrar', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await abrirLista(p, S27);
+  const grupos = await p.locator('.gh').allTextContents();
+  assert.equal(grupos.length, 2);
+  assert.match(grupos[0], /Auqakuna.*de 2 marcados/);
+  assert.match(grupos[1], /Sumaqwarmi.*de 1 marcados/);
+  await p.click(`[data-bf="${BB}"]`);
+  assert.deepEqual(await nombresVisibles(p), ['Camila Rojas']);
+  await ctx.close();
+});
+
+test('la guía solo edita las actividades de su bloque y crea las suyas', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx, 'guia@t.cl');
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.waitForFunction(() => /Ves solo a Sumaqwarmi/.test(document.querySelector('#pillBloque').textContent));
+  await abrirLista(p, S27);
+  await p.click('#opts summary');
+  assert.equal(await p.isVisible('#movBox'), false);
+  assert.equal(await p.isVisible('#delBtn'), false);
+  assert.equal(await p.isVisible('#nota'), false);
+  await abrirLista(p, EXTRA);
+  assert.equal(await p.isVisible('#movBox'), true);
+  assert.equal(await p.isVisible('#delBtn'), true);
+  await p.click('[data-act="nueva"]');
+  assert.equal(await p.isDisabled(`[data-nb="${BB}"]`), true);
+  assert.equal(await p.locator('[data-nb]').count(), 1);
+  await p.fill('#nOtra', '2026-11-30');
+  await p.click('[data-act="nOtra"]');
+  await p.click('[data-act="nCrear"]');
+  const creada = await esperarQue(() => conDb(async (db) =>
+    (await getDocs(collection(db, 'listas'))).docs.find((d) => d.id.startsWith('2026-11-30_ensayo'))));
+  assert.deepEqual(creada.data().bloques, [BB]);
+  await ctx.close();
+});
+
+test('el administrador agrega bloques a una actividad y no puede quitar uno con marcas', async () => {
+  await conDb((db) => setDoc(doc(db, `bloques/${BC}`), { nombre: 'Alkamari', color: '#16756A', logo: '', orden: 2 }));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await abrirLista(p, EXTRA);
+  await p.click('#opts summary');
+  await p.click(`[data-conv="${BC}"]`);
+  await esperarQue(() => conDb(async (db) => (await getDoc(doc(db, `listas/${EXTRA}`))).data().bloques.length === 2));
+  await fila(p, 'Camila Rojas').locator('button[data-v="P"]').click();
+  await esperarFicha('CCCC4444', (f) => f.registros[EXTRA]?.e === 'P');
+  await p.click(`[data-conv="${BB}"]`);
+  await p.waitForSelector('#toast:not([hidden])');
+  assert.match(await p.textContent('#toast'), /ya tiene marcas/);
+  const l = await conDb(async (db) => (await getDoc(doc(db, `listas/${EXTRA}`))).data());
+  assert.deepEqual(l.bloques.sort(), [BB, BC].sort());
+  await ctx.close();
+});
+
+test('al abrir, el administrador ve la actividad de hoy', async () => {
+  const hoy = fechaLocal();
+  await conDb(async (db) => {
+    const au = (await getDocs(collection(db, 'bloques'))).docs.find((d) => d.data().nombre === 'Auqakuna').id;
+    await setDoc(doc(db, `listas/${hoy}_ensayo`), { fecha: hoy, tipo: 'ensayo', bloques: [au, BB], titulo: '', nota: '', by: {}, updatedAt: 'a' });
+  });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.waitForSelector(`[data-sess="${hoy}_ensayo"][aria-pressed="true"]`, { timeout: 8000 });
+  await p.screenshot({ path: `${FOTOS}/e2e-admin-hoy.png` });
   await ctx.close();
 });

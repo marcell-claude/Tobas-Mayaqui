@@ -5,27 +5,28 @@ import { formatearCodigo } from '../codigos.js';
 import { esSid } from '../listas.js';
 import {
   TIPOS, EST, $, esc, norm, todayStr, addDays, capi, fmtLong, fmtFull, fmtDow, fmtShort, fmtTime,
-  splitSid, lvl, toast, descargar, copiar
+  splitSid, lvl, toast, descargar, copiar, logoBloque
 } from './comun.js';
 
 const VALID = { test: esSid };
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const VACIO = { dancers: {}, sessions: {}, config: { minimo: 75, justifOk: true }, profesores: [], pendientes: false, cargado: false };
+const VACIO = { dancers: {}, sessions: {}, bloques: [], config: { minimo: 75, justifOk: true }, profesores: [], pendientes: false, cargado: false };
 
 export function iniciarProfesor({ datos, yo, salir }) {
   const correo = yo.correo, esAdmin = yo.rol === 'admin';
   const S = {
     real: VACIO, ready: false, sinPermiso: false,
-    view: 'lista', fecha: todayStr(), tipo: 'ensayo', busca: '', cat: '', soloSin: false, expanded: null,
+    view: 'lista', sid: datos.proponerSid(todayStr(), 'ensayo'), busca: '', bf: '', soloSin: false, expanded: null,
     panel: { rango: 'todo', tipo: 'todos', cat: '', orden: 'asc' }, chartSel: null, ficha: null,
     editing: null, armed: null, restore: null, picked: false, stripSel: '', nueva: null,
-    migracion: '' // '', 'corriendo' o 'fallo'
+    migracion: '', // '', 'corriendo' o 'fallo'
+    nuevas: {} // bloques de actividades recién creadas o movidas, hasta que llegue su documento
   };
 
   /* ---------- lectura ---------- */
   const data = () => S.real;
   function cfg() { const c = data().config || {}; return { minimo: Number(c.minimo) || 75, justifOk: c.justifOk !== false, lastBackup: c.ultimoRespaldo || '' }; }
-  const sid = () => S.fecha + '_' + S.tipo;
+  const sid = () => S.sid;
   const serverSess = (id) => data().sessions[id] || null;
   function sessExists(id) { return !!serverSess(id); }
   function recordsOf(id) { return Object.assign({}, (serverSess(id) || {}).records || {}); }
@@ -33,13 +34,35 @@ export function iniciarProfesor({ datos, yo, salir }) {
   function notaOf(id) { return (serverSess(id) || {}).nota || ''; }
   function dayShort(f) { const d = new Date(f + 'T12:00:00'); return DIAS[d.getDay()] + ' ' + d.getDate(); }
   function dayMonth(f) { const d = new Date(f + 'T12:00:00'); return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]; }
-  function cmpSid(a, b) { const x = splitSid(a), y = splitSid(b); return x.fecha.localeCompare(y.fecha) || x.tipo.localeCompare(y.tipo); }
+  function cmpSid(a, b) { const x = splitSid(a), y = splitSid(b); return x.fecha.localeCompare(y.fecha) || x.tipo.localeCompare(y.tipo) || a.localeCompare(b); }
   function sessionIds() { return Object.keys(data().sessions).filter((v) => VALID.test(v)).sort(cmpSid); }
+  const bloqueDe = (id) => data().bloques.find((b) => b.id === id) || null;
+  const todosLosBloques = () => data().bloques.map((b) => b.id);
+  // Bloques convocados a una actividad tal como están guardados (o los de por defecto si es nueva).
+  function bloquesReales(id) {
+    const s = serverSess(id);
+    if (s && s.bloques && s.bloques.length) return s.bloques.slice();
+    if (S.nuevas[id]) return S.nuevas[id].slice();
+    return esAdmin ? todosLosBloques() : [yo.bloque];
+  }
+  // Los que este usuario puede ver: todos para el administrador, solo el suyo para un guía.
+  function bloquesDe(id) { const bl = bloquesReales(id); return esAdmin ? bl : bl.filter((b) => b === yo.bloque); }
+  function esParcial(id) { const s = serverSess(id), bl = (s && s.bloques) || []; return bl.length > 0 && bl.length < data().bloques.length; }
+  function convocado(x, id) { return x.bloque ? bloquesDe(id).includes(x.bloque) : esAdmin; }
+  // Un guía solo cambia (nota, fecha, borrar) las actividades que son solo de su bloque.
+  function puedeEditar(id) {
+    if (esAdmin) return true;
+    const s = serverSess(id);
+    return !s || (s.bloques.length === 1 && s.bloques[0] === yo.bloque);
+  }
   function expected(x, fecha, recs) { return !!recs[x.id] || !x.alta || x.alta <= fecha; }
   function sessStatus(id, act) {
     const sp = splitSid(id), recs = recordsOf(id);
     let marked = 0, unm = 0;
-    act.forEach((x) => { if (recs[x.id]) marked++; else if (expected(x, sp.fecha, recs)) unm++; });
+    act.forEach((x) => {
+      if (!convocado(x, id)) return;
+      if (recs[x.id]) marked++; else if (expected(x, sp.fecha, recs)) unm++;
+    });
     return { st: marked ? 'done' : 'none', unm };
   }
   function pickDefault() {
@@ -56,13 +79,12 @@ export function iniciarProfesor({ datos, yo, salir }) {
     return ids[ids.length - 1];
   }
   function pick() {
-    const d = pickDefault();
-    if (d) { const sp = splitSid(d); S.fecha = sp.fecha; S.tipo = sp.tipo; } else { S.fecha = todayStr(); S.tipo = 'ensayo'; }
-    S.expanded = null; S.armed = null; S.soloSin = false;
+    S.sid = pickDefault() || datos.proponerSid(todayStr(), 'ensayo');
+    S.expanded = null; S.armed = null; S.soloSin = false; S.bf = '';
   }
   function allDancers() {
     const d = data().dancers;
-    return Object.keys(d).map((id) => { const x = d[id] || {}; return { id, name: x.name || '', cat: x.cat || '', alta: x.alta || '', activo: x.activo !== false }; })
+    return Object.keys(d).map((id) => { const x = d[id] || {}; return { id, name: x.name || '', bloque: x.bloque || '', alta: x.alta || '', activo: x.activo !== false }; })
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
   }
   const activeDancers = () => allDancers().filter((x) => x.activo);
@@ -99,23 +121,36 @@ export function iniciarProfesor({ datos, yo, salir }) {
     w(datos.eliminarLista(id), 'No se pudo eliminar la lista. Revisa la conexión.').catch(callar);
     S.armed = null; $('#opts').open = false; pick(); renderAll();
     toast('Actividad eliminada.', 'Deshacer', () => {
-      const sp0 = splitSid(id); S.fecha = sp0.fecha; S.tipo = sp0.tipo; S.picked = true;
+      S.sid = id; S.picked = true;
       w(datos.ponerLista(id, copia)).catch(callar);
+      renderAll();
     });
   }
   function moveSession(id, nf, nt) {
     if (!guardWrite()) return;
-    const nid = nf + '_' + nt;
     if (!nf) { toast('Elige la nueva fecha.'); return; }
-    if (nid === id) { toast('La lista ya tiene esa fecha y actividad.'); return; }
-    if (sessExists(nid)) { toast('Ya hay una lista de ' + TIPOS[nt] + ' ese día. Elimínala primero o elige otra fecha.'); return; }
     const old = splitSid(id);
-    w(datos.moverLista(id, nf, nt).guardado, 'No se pudo mover la lista. Revisa la conexión.').catch(callar);
-    S.fecha = nf; S.tipo = nt; $('#opts').open = false; renderAll();
+    if (nf === old.fecha && nt === old.tipo) { toast('La lista ya tiene esa fecha y actividad.'); return; }
+    const conv = bloquesReales(id), r = datos.moverLista(id, nf, nt);
+    S.nuevas[r.sid] = conv;
+    w(r.guardado, 'No se pudo mover la lista. Revisa la conexión.').catch(callar);
+    S.sid = r.sid; $('#opts').open = false; renderAll();
     toast('Lista movida al ' + fmtDow(nf) + '.', 'Deshacer', () => {
-      S.fecha = old.fecha; S.tipo = old.tipo;
-      w(datos.moverLista(nid, old.fecha, old.tipo).guardado).catch(callar);
-      renderAll();
+      const r2 = datos.moverLista(r.sid, old.fecha, old.tipo);
+      S.nuevas[r2.sid] = conv;
+      w(r2.guardado).catch(callar);
+      S.sid = r2.sid; renderAll();
+    });
+  }
+  function cambiarConvocados(id, b) {
+    if (!guardWrite()) return;
+    const bl = bloquesReales(id), nuevo = bl.includes(b) ? bl.filter((x) => x !== b) : bl.concat(b);
+    if (!nuevo.length) { toast('Tiene que ir al menos un bloque.'); return; }
+    const orden = todosLosBloques().filter((x) => nuevo.includes(x)).concat(nuevo.filter((x) => !todosLosBloques().includes(x)));
+    datos.cambiarBloquesLista(id, orden).catch((e) => {
+      if (e && e.message === 'tiene-marcas') toast('No puedes quitar ese bloque: ya tiene marcas en esta actividad.');
+      else if (e && e.code === 'permission-denied') { S.sinPermiso = true; renderAll(true); }
+      else toast('No se pudieron cambiar los bloques. Revisa la conexión.');
     });
   }
   function editDancer(id, patch, msg) {
@@ -217,19 +252,25 @@ export function iniciarProfesor({ datos, yo, salir }) {
       reg = 'Registrada por ' + names.join(', ') + ' · última edición ' + fmtTime(last);
     } else reg = 'Lista traída desde la app anterior.';
     $('#regPor').textContent = reg;
-    const nota = $('#nota'); if (document.activeElement !== nota) nota.value = notaOf(id);
-    $('#movBox').hidden = !exists; $('#delBtn').hidden = !exists;
-    if (document.activeElement !== $('#movFecha')) $('#movFecha').value = S.fecha;
-    if (document.activeElement !== $('#movTipo')) $('#movTipo').value = S.tipo;
+    const editable = puedeEditar(id), nota = $('#nota');
+    nota.closest('label').hidden = !editable;
+    if (document.activeElement !== nota) nota.value = notaOf(id);
+    $('#movBox').hidden = !(exists && editable); $('#delBtn').hidden = !(exists && editable);
+    const sp = splitSid(id);
+    if (document.activeElement !== $('#movFecha')) $('#movFecha').value = sp.fecha;
+    if (document.activeElement !== $('#movTipo')) $('#movTipo').value = sp.tipo;
+    const conv = $('#convBox');
+    conv.hidden = !(esAdmin && exists && data().bloques.length > 1);
+    if (!conv.hidden) {
+      const bl = bloquesReales(id);
+      $('#convChips').innerHTML = data().bloques.map((b) => '<button type="button" class="chip" data-conv="' + esc(b.id) + '" aria-pressed="' + bl.includes(b.id) + '">' + logoBloque(b, 's') + esc(b.nombre) + '</button>').join('');
+    }
     const del = $('#delBtn');
     if (S.armed === 'del:' + id) { del.className = 'btn sm armed'; del.textContent = 'Toca otra vez para eliminar'; }
     else { del.className = 'btn sm danger'; del.textContent = 'Eliminar esta actividad'; }
   }
   function rowHtml(x, v, mot) {
-    const sub = [];
-    if (x.cat) sub.push(esc(x.cat));
-    if (mot) sub.push(esc(mot));
-    let h = '<li class="row" data-id="' + esc(x.id) + '" data-s="' + (v || '') + '"><button class="who" type="button" data-act="expand" aria-expanded="' + (S.expanded === x.id) + '"><span class="n">' + esc(x.name) + '</span>' + (sub.length ? '<span class="c">' + sub.join(' · ') + '</span>' : '') + '</button>' +
+    let h = '<li class="row" data-id="' + esc(x.id) + '" data-s="' + (v || '') + '"><button class="who" type="button" data-act="expand" aria-expanded="' + (S.expanded === x.id) + '"><span class="n">' + esc(x.name) + '</span>' + (mot ? '<span class="c">' + esc(mot) + '</span>' : '') + '</button>' +
       '<div class="seg">' + ['P', 'T', 'J', 'F'].map((k) => '<button type="button" data-v="' + k + '" aria-pressed="' + (v === k) + '" aria-label="' + EST[k] + ': ' + esc(x.name) + '">' + k + '</button>').join('') + '</div>';
     if (S.expanded === x.id) {
       h += '<div class="more"><input type="text" class="motivo" data-id="' + esc(x.id) + '" value="' + esc(mot || '') + '" placeholder="Motivo o comentario (opcional)" aria-label="Motivo de ' + esc(x.name) + '">' +
@@ -253,7 +294,10 @@ export function iniciarProfesor({ datos, yo, salir }) {
       const dot = st === 'none' ? (sp.fecha < t ? 'late' : 'none') : st;
       const ttl = (serverSess(i) || {}).titulo || '';
       const txt = st === 'done' ? 'con marcas' : (sp.fecha < t ? 'sin pasar lista' : 'sin marcas');
-      return '<button type="button" class="sc' + (ex ? '' : ' virtual') + '" data-sess="' + i + '" data-st="' + dot + '" aria-pressed="' + (i === cur) + '" aria-label="' + esc(lab(sp.fecha) + ', ' + TIPOS[sp.tipo] + (ttl ? ', ' + ttl : '') + ', ' + txt) + '"><span class="d">' + esc(lab(sp.fecha)) + '</span><span class="t">' + esc(TIPOS[sp.tipo]) + '</span><i class="dot"></i></button>';
+      const parcial = esParcial(i) ? serverSess(i).bloques : [];
+      const logos = parcial.slice(0, 3).map((b) => logoBloque(bloqueDe(b), 'xs')).join('');
+      const quienes = parcial.length ? ', ' + parcial.map((b) => (bloqueDe(b) || {}).nombre).filter(Boolean).join(' y ') : '';
+      return '<button type="button" class="sc' + (ex ? '' : ' virtual') + '" data-sess="' + esc(i) + '" data-st="' + dot + '" aria-pressed="' + (i === cur) + '" aria-label="' + esc(lab(sp.fecha) + ', ' + TIPOS[sp.tipo] + (ttl ? ', ' + ttl : '') + quienes + ', ' + txt) + '"><span class="d">' + esc(lab(sp.fecha)) + '</span><span class="t">' + esc(TIPOS[sp.tipo]) + logos + '</span><i class="dot"></i></button>';
     }).join('');
     const strip = $('#strip'), prev = strip.scrollLeft;
     strip.innerHTML = html;
@@ -264,9 +308,9 @@ export function iniciarProfesor({ datos, yo, salir }) {
     } else strip.scrollLeft = prev;
     const parts = [];
     const hasToday = all.some((i) => splitSid(i).fecha === t);
-    if (!hasToday && S.fecha !== t) parts.push('<span>Hoy no hay actividad.</span><button class="btn quiet" type="button" data-act="hoyEnsayo">Pasar lista de ensayo hoy</button>');
+    if (!hasToday && splitSid(cur).fecha !== t) parts.push('<span>Hoy no hay actividad.</span><button class="btn quiet" type="button" data-act="hoyEnsayo">Pasar lista de ensayo hoy</button>');
     const pend = all.filter((i) => { const f = splitSid(i).fecha; return f < t && i !== cur && sessStatus(i, act).st === 'none'; }).reverse();
-    if (pend.length) parts.push('<span>Sin pasar lista:</span>' + pend.slice(0, 3).map((i) => { const sp = splitSid(i); return '<button class="btn quiet" type="button" data-sess="' + i + '">' + esc(dayMonth(sp.fecha)) + (sp.tipo === 'ensayo' ? '' : ' · ' + esc(TIPOS[sp.tipo])) + '</button>'; }).join('') + (pend.length > 3 ? '<span>y ' + (pend.length - 3) + ' más</span>' : ''));
+    if (pend.length) parts.push('<span>Sin pasar lista:</span>' + pend.slice(0, 3).map((i) => { const sp = splitSid(i); return '<button class="btn quiet" type="button" data-sess="' + esc(i) + '">' + esc(dayMonth(sp.fecha)) + (sp.tipo === 'ensayo' ? '' : ' · ' + esc(TIPOS[sp.tipo])) + '</button>'; }).join('') + (pend.length > 3 ? '<span>y ' + (pend.length - 3) + ' más</span>' : ''));
     note.innerHTML = parts.join('');
   }
   function nuevaDays() {
@@ -278,67 +322,95 @@ export function iniciarProfesor({ datos, yo, salir }) {
   function renderNueva() {
     const box = $('#nueva'), N = S.nueva;
     if (!N) { box.hidden = true; box.innerHTML = ''; return; }
-    const t = todayStr(), near = addDays(t, 13);
-    const sel = Object.keys(N.fechas).filter((f) => !sessExists(f + '_' + N.tipo)).length;
+    const t = todayStr(), near = addDays(t, 13), ids = sessionIds();
+    const sel = Object.keys(N.fechas).length;
+    const tiene = (f) => ids.some((i) => { const sp = splitSid(i); return sp.fecha === f && sp.tipo === N.tipo; });
     const days = nuevaDays().map((f) => {
-      const ex = sessExists(f + '_' + N.tipo), on = !!N.fechas[f] && !ex;
-      const label = f === t ? 'Hoy' : ((f > t && f <= near) ? dayShort(f) : dayMonth(f));
-      return '<button type="button" class="chip" data-nday="' + f + '" aria-pressed="' + on + '"' + (ex ? ' disabled' : '') + ' aria-label="' + esc(fmtFull(f) + (ex ? ', ya existe' : '')) + '">' + esc(label) + '</button>';
+      const ya = tiene(f), label = f === t ? 'Hoy' : ((f > t && f <= near) ? dayShort(f) : dayMonth(f));
+      return '<button type="button" class="chip' + (ya ? ' tiene' : '') + '" data-nday="' + f + '" aria-pressed="' + !!N.fechas[f] + '" aria-label="' + esc(fmtFull(f) + (ya ? ', ya tiene ' + TIPOS[N.tipo].toLowerCase() : '')) + '">' + esc(label) + '</button>';
     }).join('');
+    const quienes = esAdmin
+      ? '<button type="button" class="chip" data-nb="*" aria-pressed="' + (N.bl.length === data().bloques.length) + '">Todos</button>' +
+        data().bloques.map((b) => '<button type="button" class="chip" data-nb="' + esc(b.id) + '" aria-pressed="' + N.bl.includes(b.id) + '">' + logoBloque(b, 's') + esc(b.nombre) + '</button>').join('')
+      : (() => { const b = bloqueDe(yo.bloque) || { id: yo.bloque, nombre: 'Tu bloque', color: '#5B5F6B', logo: '' }; return '<button type="button" class="chip" data-nb="' + esc(b.id) + '" aria-pressed="true" disabled>' + logoBloque(b, 's') + esc(b.nombre) + '</button>'; })();
+    const listo = sel && N.bl.length;
     box.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nuevaT"><div class="sheet-head"><h2 id="nuevaT">Nueva actividad</h2><button class="btn sm" type="button" data-act="closeNueva">Cerrar</button></div>' +
       '<div class="stack" style="margin-top:16px">' +
       '<div class="fld"><span class="lbl">Tipo</span><div class="chips" style="margin:0">' + Object.keys(TIPOS).map((k) => '<button type="button" class="chip" data-ntipo="' + k + '" aria-pressed="' + (N.tipo === k) + '">' + TIPOS[k] + '</button>').join('') + '</div></div>' +
+      '<div class="fld"><span class="lbl">¿Quiénes van?</span><div class="chips" style="margin:0">' + quienes + '</div>' +
+      '<p class="small muted">' + (esAdmin ? 'Para un ensayo extra, deja marcados solo los bloques que van.' : 'Como guía, creas actividades solo para tu bloque.') + '</p></div>' +
       '<label class="fld"><span class="lbl">Nombre (opcional)</span><input type="text" id="nTitulo" maxlength="80" value="' + esc(N.titulo) + '" placeholder="Ej.: Aniversario de Arica"></label>' +
       '<div class="fld"><span class="lbl">Días</span><div class="chips" style="margin:0">' + days + '</div>' +
-      '<p class="small muted">Puedes elegir varios días a la vez. Los tachados ya tienen esta actividad.</p>' +
+      '<p class="small muted">Puedes elegir varios días a la vez. Los días con punto ya tienen esta actividad; puedes crear otra, por ejemplo un ensayo extra.</p>' +
       '<div class="inline"><input type="date" id="nOtra" aria-label="Otra fecha"><button class="btn sm" type="button" data-act="nOtra">Agregar fecha</button></div></div>' +
-      '<button class="btn primary block" type="button" data-act="nCrear"' + (sel ? '' : ' disabled') + '>' + (sel ? (sel === 1 ? 'Crear actividad' : 'Crear ' + sel + ' actividades') : 'Elige al menos un día') + '</button></div></div>';
+      '<button class="btn primary block" type="button" data-act="nCrear"' + (listo ? '' : ' disabled') + '>' + (!N.bl.length ? 'Elige al menos un bloque' : sel ? (sel === 1 ? 'Crear actividad' : 'Crear ' + sel + ' actividades') : 'Elige al menos un día') + '</button></div></div>';
     box.hidden = false;
   }
   function openNueva() {
     if (!guardWrite()) return;
-    S.nueva = { tipo: 'ensayo', fechas: {}, titulo: '' };
+    S.nueva = { tipo: 'ensayo', fechas: {}, titulo: '', bl: esAdmin ? todosLosBloques() : [yo.bloque] };
     renderNueva();
   }
   function createActivities() {
     const N = S.nueva; if (!N) return;
     const dates = Object.keys(N.fechas).sort();
-    if (!dates.length || !guardWrite()) return;
+    if (!dates.length || !N.bl.length || !guardWrite()) return;
     const titulo = N.titulo.replace(/\s+/g, ' ').trim().slice(0, 80);
-    const made = dates.filter((f) => !sessExists(f + '_' + N.tipo)).map((f) => ({ fecha: f, tipo: N.tipo, titulo }));
+    const bl = esAdmin ? todosLosBloques().filter((b) => N.bl.includes(b)) : [yo.bloque];
+    const made = dates.map((f) => ({ fecha: f, tipo: N.tipo, titulo, bloques: bl }));
     S.nueva = null; renderNueva();
-    if (!made.length) { toast('Esas actividades ya existen.'); return; }
-    w(datos.crearListas(made, correo).guardado, 'No se pudo crear la actividad. Revisa la conexión.').catch(callar);
-    const first = made.filter((x) => x.fecha === todayStr())[0] || made[0];
-    S.fecha = first.fecha; S.tipo = first.tipo; S.picked = true; S.expanded = null; S.armed = null; S.soloSin = false;
+    const r = datos.crearListas(made, correo);
+    r.sids.forEach((x) => { S.nuevas[x] = bl; });
+    w(r.guardado, 'No se pudo crear la actividad. Revisa la conexión.').catch(callar);
+    const i = Math.max(0, made.findIndex((x) => x.fecha === todayStr()));
+    S.sid = r.sids[i]; S.picked = true; S.expanded = null; S.armed = null; S.soloSin = false; S.bf = '';
     renderAll();
     toast(made.length === 1 ? 'Actividad creada.' : made.length + ' actividades creadas.');
   }
   function renderLista() {
     const act = activeDancers(), id = sid(), recs = recordsOf(id), mots = motivosOf(id), exists = sessExists(id);
-    const ttl = (serverSess(id) || {}).titulo || '';
-    $('#fechaTxt').innerHTML = esc(capi(fmtLong(S.fecha))) + ' <span>· ' + esc(TIPOS[S.tipo]) + '</span>' + (ttl ? '<small class="ttl">' + esc(ttl) + '</small>' : '');
+    const sp = splitSid(id), ttl = (serverSess(id) || {}).titulo || '';
+    $('#fechaTxt').innerHTML = esc(capi(fmtLong(sp.fecha))) + ' <span>· ' + esc(TIPOS[sp.tipo]) + '</span>' + (ttl ? '<small class="ttl">' + esc(ttl) + '</small>' : '');
+    const reales = bloquesReales(id), todos = data().bloques.length > 0 && reales.length >= data().bloques.length;
+    $('#tagsLista').innerHTML = todos ? '<span class="tag all">Todos los bloques</span>'
+      : reales.map((b) => { const k = bloqueDe(b); return k ? '<span class="tag">' + logoBloque(k, 's') + esc(k.nombre) + '</span>' : ''; }).join('');
+    const pill = $('#pillBloque');
+    pill.hidden = esAdmin;
+    if (!esAdmin) { const k = bloqueDe(yo.bloque); pill.innerHTML = logoBloque(k, 's') + 'Ves solo a ' + esc(k ? k.nombre : 'tu bloque'); }
     renderOpts(id, exists, recs);
     renderStrip(act);
     if (!act.length) { $('#listTools').hidden = true; $('#rows').innerHTML = emptyState(); return; }
     $('#listTools').hidden = false;
-    const cats = []; act.forEach((x) => { if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); }); cats.sort((a, b) => a.localeCompare(b, 'es'));
-    if (S.cat && cats.indexOf(S.cat) < 0) S.cat = '';
-    $('#catChips').innerHTML = cats.length > 1 ? [''].concat(cats).map((c) => '<button class="chip" type="button" data-cat="' + esc(c) + '" aria-pressed="' + (S.cat === c) + '">' + (c ? esc(c) : 'Todos') + '</button>').join('') : '';
-    $('#catChips').hidden = cats.length < 2;
+    const bl = bloquesDe(id);
+    if (S.bf && !bl.includes(S.bf)) S.bf = '';
+    const chips = esAdmin && bl.length > 1
+      ? '<button class="chip" type="button" data-bf="" aria-pressed="' + !S.bf + '">Todos</button>' +
+        bl.map((b) => { const k = bloqueDe(b); return k ? '<button class="chip" type="button" data-bf="' + esc(b) + '" aria-pressed="' + (S.bf === b) + '">' + logoBloque(k, 's') + esc(k.nombre) + '</button>' : ''; }).join('')
+      : '';
+    $('#catChips').innerHTML = chips; $('#catChips').hidden = !chips;
+    const conv = act.filter((x) => convocado(x, id) && (!S.bf || x.bloque === S.bf));
     const k = { P: 0, T: 0, F: 0, J: 0 };
-    act.forEach((x) => { const v = recs[x.id]; if (v && k[v] != null) k[v]++; });
-    const tot = act.length, marked = k.P + k.T + k.F + k.J, unm = tot - marked;
+    conv.forEach((x) => { const v = recs[x.id]; if (v && k[v] != null) k[v]++; });
+    const tot = conv.length, marked = k.P + k.T + k.F + k.J, unm = tot - marked;
     const wd = (n) => (tot ? n / tot * 100 : 0) + '%';
     $('#barP').style.width = wd(k.P + k.T); $('#barF').style.width = wd(k.F); $('#barJ').style.width = wd(k.J); $('#barN').style.width = '0%';
     $('#sumTxt').innerHTML = '<b>' + marked + ' de ' + tot + '</b>' + (unm ? ' · ' + unm + ' sin marcar' : ' · todos marcados') + (marked ? ' · ' + (k.P + k.T) + ' presentes' : '');
     const sb = $('#soloSin'); sb.setAttribute('aria-pressed', String(S.soloSin)); sb.hidden = !unm && !S.soloSin;
     const q = norm(S.busca);
-    const vis = act.filter((x) => (!S.cat || x.cat === S.cat) && (!q || norm(x.name).indexOf(q) >= 0) && (!S.soloSin || !recs[x.id] || S.expanded === x.id));
+    const vis = conv.filter((x) => (!q || norm(x.name).indexOf(q) >= 0) && (!S.soloSin || !recs[x.id] || S.expanded === x.id));
     const vu = vis.filter((x) => !recs[x.id]).length;
     $('#quick').innerHTML = vu ? '<button class="btn block" type="button" data-act="allP" style="margin-bottom:10px">Marcar presentes a los ' + vu + ' sin marcar</button>' : '';
-    $('#rows').innerHTML = vis.length ? '<ul class="rows">' + vis.map((x) => rowHtml(x, recs[x.id] || '', mots[x.id] || '')).join('') + '</ul>' :
-      '<div class="card empty"><p>' + (S.soloSin ? 'No queda nadie sin marcar.' : 'Nadie coincide con la búsqueda.') + '</p></div>';
+    const grupos = bl.filter((b) => !S.bf || b === S.bf).map((b) => bloqueDe(b)).filter(Boolean);
+    if (esAdmin && conv.some((x) => !x.bloque)) grupos.push({ id: '', nombre: 'Sin bloque', color: '#5B5F6B', logo: '' });
+    const html = grupos.map((g) => {
+      const todosG = conv.filter((x) => x.bloque === g.id), visG = vis.filter((x) => x.bloque === g.id);
+      if (!visG.length && (q || S.soloSin)) return '';
+      const hechos = todosG.filter((x) => recs[x.id]).length;
+      return '<section class="grp"><div class="gh">' + logoBloque(g, 'm') + '<b>' + esc(g.nombre) + '</b><span class="cnt">' + hechos + ' de ' + todosG.length + ' marcados</span></div>' +
+        (visG.length ? '<ul class="rows" style="--c:' + esc(g.color) + '">' + visG.map((x) => rowHtml(x, recs[x.id] || '', mots[x.id] || '')).join('') + '</ul>'
+          : '<p class="small muted grp-vacio">Este bloque aún no tiene bailarines.</p>') + '</section>';
+    }).join('');
+    $('#rows').innerHTML = html || '<div class="card empty"><p>' + (S.soloSin ? 'No queda nadie sin marcar.' : 'Nadie coincide con la búsqueda.') + '</p></div>';
   }
 
   /* ---------- render: panel ---------- */
@@ -656,8 +728,18 @@ export function iniciarProfesor({ datos, yo, salir }) {
     const tab = t.closest('[data-tab]'); if (tab) { setView(tab.dataset.tab); return; }
     const fi = t.closest('[data-ficha]'); if (fi) { S.ficha = fi.dataset.ficha; S.armed = null; renderFicha(); return; }
     const ss = t.closest('[data-sess]');
-    if (ss) { const sq = splitSid(ss.dataset.sess); S.fecha = sq.fecha; S.tipo = sq.tipo; S.picked = true; S.expanded = null; S.armed = null; S.soloSin = false; renderLista(); return; }
+    if (ss) { S.sid = ss.dataset.sess; S.picked = true; S.expanded = null; S.armed = null; S.soloSin = false; renderLista(); return; }
     const nt = t.closest('[data-ntipo]'); if (nt && S.nueva) { S.nueva.tipo = nt.dataset.ntipo; renderNueva(); return; }
+    const nb = t.closest('[data-nb]');
+    if (nb && S.nueva) {
+      if (esAdmin) {
+        const N = S.nueva, b = nb.dataset.nb;
+        if (b === '*') N.bl = N.bl.length === data().bloques.length ? [] : todosLosBloques();
+        else N.bl = N.bl.includes(b) ? N.bl.filter((x) => x !== b) : N.bl.concat(b);
+        renderNueva();
+      }
+      return;
+    }
     const nd = t.closest('[data-nday]');
     if (nd && S.nueva) { const nf = nd.dataset.nday; if (S.nueva.fechas[nf]) delete S.nueva.fechas[nf]; else S.nueva.fechas[nf] = 1; renderNueva(); return; }
     const act = t.closest('[data-act]');
@@ -678,7 +760,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
         return;
       }
       if (a === 'nCrear') return createActivities();
-      if (a === 'hoyEnsayo') { S.fecha = todayStr(); S.tipo = 'ensayo'; S.picked = true; S.expanded = null; renderLista(); return; }
+      if (a === 'hoyEnsayo') { S.sid = datos.proponerSid(todayStr(), 'ensayo'); S.picked = true; S.expanded = null; renderLista(); return; }
       if (a === 'csv') return exportCsv();
       if (a === 'pdf') { exportPdf(act); return; }
       if (a === 'backup') return downloadBackup();
@@ -686,7 +768,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
       if (a === 'doRestore') return doRestore();
       if (a === 'allP') {
         const recs = recordsOf(sid()), q = norm(S.busca), map = {};
-        activeDancers().filter((x) => (!S.cat || x.cat === S.cat) && (!q || norm(x.name).indexOf(q) >= 0) && !recs[x.id]).forEach((x) => { map[x.id] = 'P'; });
+        activeDancers().filter((x) => convocado(x, sid()) && (!S.bf || x.bloque === S.bf) && (!q || norm(x.name).indexOf(q) >= 0) && !recs[x.id]).forEach((x) => { map[x.id] = 'P'; });
         const n = Object.keys(map).length; if (n) setMarks(sid(), map, n + (n === 1 ? ' marcado presente.' : ' marcados presentes.')); return;
       }
       if (a === 'quitarProf') {
@@ -718,7 +800,8 @@ export function iniciarProfesor({ datos, yo, salir }) {
       if (nv === 'J') S.expanded = did; else if (S.expanded === did && nv !== 'J') S.expanded = null;
       setMarks(sid(), { [did]: nv }); return;
     }
-    const cb = t.closest('[data-cat]'); if (cb) { S.cat = cb.dataset.cat; renderLista(); return; }
+    const cb = t.closest('[data-bf]'); if (cb) { S.bf = cb.dataset.bf; renderLista(); return; }
+    const cv = t.closest('[data-conv]'); if (cv) { cambiarConvocados(sid(), cv.dataset.conv); return; }
     const rg = t.closest('[data-rango]'); if (rg) { S.panel.rango = rg.dataset.rango; S.chartSel = null; renderPanel(); return; }
     const bar = t.closest('[data-bar]'); if (bar) { S.chartSel = Number(bar.dataset.bar); renderPanel(); }
   });
@@ -732,7 +815,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
     else if (id === 'justif') { saveConfig({ justifOk: t.checked }); }
     else if (id === 'nota') {
       const nv = t.value.trim();
-      if (nv !== notaOf(sid()) && guardWrite()) { if (!sessExists(sid()) && !nv) return; w(datos.nota(sid(), nv, correo)).catch(callar); }
+      if (nv !== notaOf(sid()) && puedeEditar(sid()) && guardWrite()) { if (!sessExists(sid()) && !nv) return; w(datos.nota(sid(), nv, correo)).catch(callar); }
     }
     else if (id === 'restoreFile') { if (t.files && t.files[0]) readRestore(t.files[0]); }
     else if (t.classList.contains('motivo')) {

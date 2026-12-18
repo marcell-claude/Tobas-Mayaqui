@@ -347,3 +347,22 @@ test('leerEstudiante devuelve su ficha, la config y su bloque', async () => {
   assert.equal(await leerEstudiante(anon, 'ZZZZZZZZ'), null);
   assert.equal(await leerEstudiante(anon, 'nada'), null);
 });
+
+test('el guía siempre crea actividades con sufijo, para no chocar con listas que no ve', async () => {
+  await sembrarBloques();
+  await sembrar(async (d) => {
+    await setDoc(doc(d, 'profesores', GUIA), { nombre: 'Guía', rol: 'guia', bloque: BA });
+    await setDoc(doc(d, 'listas', S1), { fecha: '2026-11-01', tipo: 'ensayo', bloques: [BB], nota: '', titulo: '', by: {}, updatedAt: 'a' });
+  });
+  await esperar((e) => e.cargado && e.bloques.length === 2);
+  assert.equal(datos.proponerSid('2026-11-02', 'ensayo'), '2026-11-02_ensayo');
+  const dbG = env.authenticatedContext('guia', { email: GUIA, email_verified: true }).firestore();
+  const g = abrir(dbG, { rol: 'guia', bloque: BA });
+  await esperar((e) => e.cargado, g.box);
+  assert.match(g.datos.proponerSid('2026-11-01', 'ensayo'), /^2026-11-01_ensayo_[a-z0-9]{5}$/);
+  const r = g.datos.crearListas([{ fecha: '2026-11-01', tipo: 'ensayo', titulo: '', bloques: [BA] }], GUIA);
+  await r.guardado;
+  assert.match(r.sids[0], /^2026-11-01_ensayo_[a-z0-9]{5}$/);
+  assert.deepEqual((await lista(r.sids[0])).bloques, [BA]);
+  assert.deepEqual((await lista(S1)).bloques, [BB]);
+});
