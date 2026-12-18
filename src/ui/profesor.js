@@ -17,7 +17,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
   const S = {
     real: VACIO, ready: false, sinPermiso: false,
     view: 'lista', sid: datos.proponerSid(todayStr(), 'ensayo'), busca: '', bf: '', soloSin: false, expanded: null,
-    panel: { rango: 'todo', tipo: 'todos', cat: '', orden: 'asc' }, chartSel: null, ficha: null,
+    panel: { rango: 'todo', tipo: 'todos', bloque: '', orden: 'asc' }, chartSel: null, ficha: null,
     editing: null, armed: null, restore: null, picked: false, stripSel: '', nueva: null,
     migracion: '', // '', 'corriendo' o 'fallo'
     nuevas: {} // bloques de actividades recién creadas o movidas, hasta que llegue su documento
@@ -161,14 +161,14 @@ export function iniciarProfesor({ datos, yo, salir }) {
     if (!guardWrite()) return;
     w(datos.guardarConfig(patch), 'No se pudo guardar el ajuste.').catch(callar);
   }
-  function addDancers(names, cat) {
+  function addDancers(names, bloque) {
     const exist = {}; allDancers().forEach((x) => { exist[norm(x.name)] = 1; });
     const nuevos = []; let dup = 0;
     names.forEach((raw) => {
       const nm = String(raw).replace(/^\s*\d+[.)-]\s*/, '').replace(/\s+/g, ' ').trim();
       if (!nm) return;
       if (exist[norm(nm)]) { dup++; return; }
-      exist[norm(nm)] = 1; nuevos.push({ name: nm, cat: (cat || '').trim() });
+      exist[norm(nm)] = 1; nuevos.push({ name: nm, bloque: esAdmin ? bloque : yo.bloque });
     });
     if (!nuevos.length) { toast(dup ? 'Esos nombres ya estaban en la lista.' : 'No hay nombres para agregar.'); return false; }
     if (!guardWrite()) return false;
@@ -183,13 +183,15 @@ export function iniciarProfesor({ datos, yo, salir }) {
   function computeStats() {
     const d = data(), c = cfg(), today = todayStr(), pf = S.panel;
     const minDate = pf.rango === 'todo' ? '' : addDays(today, -Number(pf.rango));
-    const act = activeDancers().filter((x) => !pf.cat || x.cat === pf.cat);
+    const filtroB = esAdmin ? (pf.bloque || '') : yo.bloque;
+    const act = activeDancers().filter((x) => !filtroB || x.bloque === filtroB);
     const sess = Object.keys(d.sessions)
       .map((id) => { const sp = splitSid(id), s = serverSess(id) || {}; return { id, fecha: s.fecha || sp.fecha, tipo: s.tipo || sp.tipo, records: recordsOf(id), motivos: motivosOf(id), nota: notaOf(id) }; })
       .filter((s) => {
         if (!s.fecha) return false;
         if (minDate && s.fecha < minDate) return false;
         if (pf.tipo !== 'todos' && s.tipo !== pf.tipo) return false;
+        if (filtroB && !bloquesReales(s.id).includes(filtroB) && !act.some((x) => s.records[x.id])) return false;
         return Object.keys(s.records).some((k) => s.records[k]);
       }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.tipo.localeCompare(b.tipo));
     const G = { P: 0, T: 0, F: 0, J: 0 };
@@ -198,22 +200,31 @@ export function iniciarProfesor({ datos, yo, salir }) {
       sess.forEach((s) => { const v = s.records[x.id]; if (v && k[v] != null) k[v]++; });
       for (let i = sess.length - 1; i >= 0; i--) { const v = sess[i].records[x.id]; if (v === 'F') streak++; else if (v === 'P' || v === 'T') break; }
       G.P += k.P; G.T += k.T; G.F += k.F; G.J += k.J;
-      return { id: x.id, name: x.name, cat: x.cat, P: k.P, T: k.T, F: k.F, J: k.J, pct: pctOf(k.P + k.T, k.F, k.J), streak };
+      return { id: x.id, name: x.name, bloque: x.bloque, P: k.P, T: k.T, F: k.F, J: k.J, pct: pctOf(k.P + k.T, k.F, k.J), streak };
     });
     const perSess = sess.map((s) => {
       const k = { P: 0, T: 0, F: 0, J: 0 }; let unm = 0;
-      act.forEach((x) => { const v = s.records[x.id]; if (v && k[v] != null) k[v]++; else if (!v && expected(x, s.fecha, s.records)) unm++; });
+      act.forEach((x) => {
+        const v = s.records[x.id];
+        if (v && k[v] != null) k[v]++;
+        else if (!v && convocado(x, s.id) && expected(x, s.fecha, s.records)) unm++;
+      });
       return { id: s.id, fecha: s.fecha, tipo: s.tipo, pres: k.P + k.T, marked: k.P + k.T + k.F + k.J, unm, pct: pctOf(k.P + k.T, k.F, k.J) };
     });
-    const catMap = {};
-    dancers.forEach((x) => { const key = x.cat || 'Sin categoría'; const o = catMap[key] || (catMap[key] = { name: key, n: 0, P: 0, F: 0, J: 0 }); o.n++; o.P += x.P + x.T; o.F += x.F; o.J += x.J; });
-    const cats = Object.keys(catMap).map((key) => { const o = catMap[key]; o.pct = pctOf(o.P, o.F, o.J); return o; }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    return { sess, dancers, perSess, group: { pct: pctOf(G.P + G.T, G.F, G.J) }, cats, min: c.minimo };
+    const visibles = (esAdmin ? data().bloques : data().bloques.filter((b) => b.id === yo.bloque)).filter((b) => !filtroB || b.id === filtroB);
+    const porBloque = visibles.map((b) => {
+      const o = { ...b, n: 0, P: 0, F: 0, J: 0 };
+      dancers.forEach((x) => { if (x.bloque === b.id) { o.n++; o.P += x.P + x.T; o.F += x.F; o.J += x.J; } });
+      o.pct = pctOf(o.P, o.F, o.J);
+      return o;
+    });
+    return { sess, dancers, perSess, group: { pct: pctOf(G.P + G.T, G.F, G.J) }, porBloque, min: c.minimo };
   }
   function periodLabel(st) {
     const r = { todo: 'Todo el historial', 90: 'Últimos 90 días', 30: 'Últimos 30 días' }[S.panel.rango];
     const t = S.panel.tipo === 'todos' ? 'todas las actividades' : ({ ensayo: 'solo ensayos', presentacion: 'solo presentaciones', reunion: 'solo reuniones' }[S.panel.tipo]);
-    const c = S.panel.cat ? ' · ' + S.panel.cat : '';
+    const fb = esAdmin ? S.panel.bloque : yo.bloque, bk = fb ? bloqueDe(fb) : null;
+    const c = bk ? ' · ' + bk.nombre : '';
     const span = st && st.sess.length ? ' (' + fmtFull(st.sess[0].fecha) + ' – ' + fmtFull(st.sess[st.sess.length - 1].fecha) + ')' : '';
     return r + span + ' · ' + t + c;
   }
@@ -429,12 +440,11 @@ export function iniciarProfesor({ datos, yo, salir }) {
   function renderPanel() {
     const el = $('#v-panel');
     if (!activeDancers().length) { el.innerHTML = emptyState(); return; }
-    const cats = []; activeDancers().forEach((x) => { if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); }); cats.sort();
-    if (S.panel.cat && cats.indexOf(S.panel.cat) < 0) S.panel.cat = '';
+    if (S.panel.bloque && !bloqueDe(S.panel.bloque)) S.panel.bloque = '';
     const st = computeStats(), min = st.min;
     let h = '<div class="filters"><div class="chips">' + [['todo', 'Todo'], ['90', '90 días'], ['30', '30 días']].map((r) => '<button class="chip" type="button" data-rango="' + r[0] + '" aria-pressed="' + (S.panel.rango === r[0]) + '">' + r[1] + '</button>').join('') + '</div>' +
       '<select id="pTipo" aria-label="Actividad">' + [['todos', 'Toda actividad'], ['ensayo', 'Ensayos'], ['presentacion', 'Presentaciones'], ['reunion', 'Reuniones']].map((t) => '<option value="' + t[0] + '"' + (S.panel.tipo === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select>' +
-      '<select id="pCat" aria-label="Categoría"' + (cats.length ? '' : ' disabled') + '><option value="">Toda categoría</option>' + cats.map((c) => '<option value="' + esc(c) + '"' + (S.panel.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>';
+      (esAdmin ? '<select id="pBloque" aria-label="Bloque"><option value="">Todos los bloques</option>' + data().bloques.map((b) => '<option value="' + esc(b.id) + '"' + (S.panel.bloque === b.id ? ' selected' : '') + '>' + esc(b.nombre) + '</option>').join('') + '</select>' : '') + '</div>';
     if (!st.sess.length) {
       el.innerHTML = h + '<div class="card empty" style="margin-top:12px"><h2>Sin listas en este período</h2><p>Cuando pases lista, aquí aparecerán los porcentajes, la evolución y las alertas.</p></div>'; return;
     }
@@ -448,7 +458,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
       '<div class="key"><span class="k1">Sobre el mínimo</span><span class="k2">Bajo el mínimo</span></div></div>';
     const al = st.dancers.filter((x) => x.streak >= 2).sort((a, b) => b.streak - a.streak);
     if (al.length) h += '<h2 class="sec">Conviene contactar</h2><ul class="plain">' + al.map((x) => '<li><button class="it" type="button" data-ficha="' + esc(x.id) + '"><span>' + esc(x.name) + '</span><span class="tag bad">' + x.streak + ' faltas seguidas</span></button></li>').join('') + '</ul>';
-    if (st.cats.length > 1 && !S.panel.cat) h += '<h2 class="sec">Por categoría</h2><ul class="plain">' + st.cats.map((c) => '<li><div class="static"><span>' + esc(c.name) + ' <span class="muted small">· ' + c.n + '</span></span><b style="font:700 21px/1 var(--font-display)">' + (c.pct == null ? '—' : Math.round(c.pct) + '%') + '</b></div></li>').join('') + '</ul>';
+    if (esAdmin && st.porBloque.length > 1) h += '<h2 class="sec">Por bloque</h2><ul class="plain">' + st.porBloque.map((b) => '<li><div class="static"><span class="blkrow">' + logoBloque(b, 's') + esc(b.nombre) + ' <span class="muted small">· ' + b.n + '</span></span><b style="font:700 21px/1 var(--font-display)">' + (b.pct == null ? '—' : Math.round(b.pct) + '%') + '</b></div></li>').join('') + '</ul>';
     const rows = st.dancers.slice(), o = S.panel.orden;
     rows.sort((a, b) => {
       if (o === 'nombre') return a.name.localeCompare(b.name, 'es');
@@ -459,7 +469,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
       '<ul class="plain rk">' + rows.map((x) => {
         const l = lvl(x.pct, min), bits = [x.P + x.T + ' asist.' + (x.T ? ' (' + x.T + ' tarde)' : ''), x.F + ' faltas', x.J + ' just.'];
         return '<li><button class="it" type="button" data-ficha="' + esc(x.id) + '"><span class="n">' + esc(x.name) + '</span><span class="pc ' + l + '">' + (x.pct == null ? '—' : Math.round(x.pct) + '%') + '</span>' +
-          '<span class="meter"><i class="' + l + '" style="width:' + (x.pct || 0) + '%"></i></span><span class="sub">' + bits.join(' · ') + (x.cat ? ' · ' + esc(x.cat) : '') + '</span></button></li>';
+          '<span class="meter"><i class="' + l + '" style="width:' + (x.pct || 0) + '%"></i></span><span class="sub">' + bits.join(' · ') + (esAdmin && bloqueDe(x.bloque) ? ' · ' + esc(bloqueDe(x.bloque).nombre) : '') + '</span></button></li>';
       }).join('') + '</ul>';
     el.innerHTML = h;
   }
@@ -476,7 +486,8 @@ export function iniciarProfesor({ datos, yo, salir }) {
     let x = st.dancers.filter((d) => d.id === S.ficha)[0];
     const dd = data().dancers[S.ficha];
     if (!dd) { S.ficha = null; box.hidden = true; return; }
-    if (!x) x = { name: dd.name, cat: dd.cat, P: 0, T: 0, F: 0, J: 0, pct: null, streak: 0 };
+    if (!x) x = { name: dd.name, bloque: dd.bloque, P: 0, T: 0, F: 0, J: 0, pct: null, streak: 0 };
+    const bk = bloqueDe(dd.bloque);
     const l = lvl(x.pct, st.min);
     const hist = st.sess.slice().reverse().map((s) => {
       const v = s.records[S.ficha] || '', m = s.motivos[S.ficha] || '';
@@ -484,7 +495,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
       return '<li><span>' + esc(capi(fmtDow(s.fecha))) + ' · ' + esc(TIPOS[s.tipo]) + '</span><span class="st ' + (v || 'X') + '">' + (v ? EST[v] : 'Sin marcar') + '</span>' + (m ? '<span class="m">' + esc(m) + '</span>' : '') + '</li>';
     }).join('');
     const armado = S.armed === 'cod:' + S.ficha;
-    box.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fichaT"><div class="sheet-head"><div><h2 id="fichaT">' + esc(x.name) + '</h2><p class="small muted">' + esc(x.cat || 'Sin categoría') + ' · ' + esc(periodLabel()) + '</p></div>' +
+    box.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fichaT"><div class="sheet-head"><div><h2 id="fichaT">' + esc(x.name) + '</h2><p class="small muted">' + esc(bk ? bk.nombre : 'Sin bloque') + ' · ' + esc(periodLabel()) + '</p></div>' +
       '<button class="btn sm" type="button" data-act="closeFicha">Cerrar</button></div>' +
       '<div class="codebox"><span class="lbl">Código del estudiante</span><span class="cv" id="fichaCodigo">' + esc(formatearCodigo(S.ficha)) + '</span>' +
       '<div class="inline"><button class="btn sm" type="button" data-act="copiarCodigo">Copiar</button><button class="btn sm" type="button" data-act="compartirCodigo">Compartir</button>' +
@@ -514,9 +525,17 @@ export function iniciarProfesor({ datos, yo, salir }) {
   }
 
   /* ---------- render: bailarines ---------- */
+  function opcionesBloque(sel) {
+    return data().bloques.map((b) => '<option value="' + esc(b.id) + '"' + (b.id === sel ? ' selected' : '') + '>' + esc(b.nombre) + '</option>').join('');
+  }
   function rosterRow(x, baja) {
-    if (S.editing === x.id) return '<li class="rrow editing" data-id="' + esc(x.id) + '"><input type="text" class="e-name" value="' + esc(x.name) + '" aria-label="Nombre"><input type="text" class="e-cat" list="catList" value="' + esc(x.cat) + '" placeholder="Categoría" aria-label="Categoría"><div class="act"><button class="btn sm" type="button" data-act="cancel">Cancelar</button><button class="btn sm primary" type="button" data-act="save">Guardar</button></div></li>';
-    return '<li class="rrow" data-id="' + esc(x.id) + '"><button class="who" type="button" data-ficha="' + esc(x.id) + '" style="flex:1 1 150px;min-width:0"><span class="nm"><b>' + esc(x.name) + '</b><span>' + (x.cat ? esc(x.cat) + ' · ' : '') + esc(formatearCodigo(x.id)) + '</span></span></button><div class="act">' +
+    if (S.editing === x.id) {
+      return '<li class="rrow editing" data-id="' + esc(x.id) + '" data-bloque="' + esc(x.bloque) + '"><input type="text" class="e-name" value="' + esc(x.name) + '" aria-label="Nombre">' +
+        (esAdmin ? '<select class="e-bloque" aria-label="Bloque">' + opcionesBloque(x.bloque) + '</select>' : '') +
+        '<div class="act"><button class="btn sm" type="button" data-act="cancel">Cancelar</button><button class="btn sm primary" type="button" data-act="save">Guardar</button></div></li>';
+    }
+    const bk = baja && esAdmin ? bloqueDe(x.bloque) : null;
+    return '<li class="rrow" data-id="' + esc(x.id) + '" data-bloque="' + esc(x.bloque) + '"><button class="who" type="button" data-ficha="' + esc(x.id) + '" style="flex:1 1 150px;min-width:0"><span class="nm"><b>' + esc(x.name) + '</b><span>' + (bk ? esc(bk.nombre) + ' · ' : '') + esc(formatearCodigo(x.id)) + '</span></span></button><div class="act">' +
       (baja ? '<button class="btn sm quiet" type="button" data-act="alta">Reactivar</button>' : '<button class="btn sm quiet" type="button" data-act="edit">Editar</button><button class="btn sm quiet" type="button" data-act="baja" style="color:var(--muted)">Dar de baja</button>') + '</div></li>';
   }
   function renderBackup() {
@@ -533,34 +552,36 @@ export function iniciarProfesor({ datos, yo, salir }) {
     } else h += '<label class="btn quiet" style="justify-self:start">Restaurar desde un archivo<input type="file" id="restoreFile" accept=".json,application/json" hidden></label>';
     $('#backupBox').innerHTML = h;
   }
-  function renderProfes() {
-    const lista = data().profesores;
-    let h = '';
-    if (!lista.some((p) => p.correo === correo)) h += '<li class="rrow"><div class="nm"><b>Tú</b><span>' + esc(correo) + ' · administrador</span></div></li>';
-    h += lista.map((p) => {
-      const armado = S.armed === 'prof:' + p.correo;
-      return '<li class="rrow" data-correo="' + esc(p.correo) + '"><div class="nm"><b>' + esc(p.nombre || p.correo) + (p.correo === correo ? ' (tú)' : '') + '</b><span>' + esc(p.correo) + '</span></div><div class="act">' +
-        '<button class="btn sm ' + (armado ? 'armed' : 'quiet') + '" type="button" data-act="quitarProf"' + (armado ? '' : ' style="color:var(--muted)"') + '>' + (armado ? 'Toca otra vez' : 'Quitar') + '</button></div></li>';
-    }).join('');
-    $('#profList').innerHTML = h;
-  }
   function renderRoster() {
     const all = allDancers(), act = all.filter((x) => x.activo), baja = all.filter((x) => !x.activo);
-    const cats = []; all.forEach((x) => { if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); });
-    $('#catList').innerHTML = cats.map((c) => '<option value="' + esc(c) + '">').join('');
+    for (const id of ['#addBloque', '#bulkBloque']) {
+      const sel = $(id);
+      sel.hidden = !esAdmin;
+      if (esAdmin && document.activeElement !== sel) { const v = sel.value; sel.innerHTML = opcionesBloque(v || (data().bloques[0] || {}).id); }
+    }
+    $('#secCalculo').hidden = !esAdmin; $('#secRespaldo').hidden = !esAdmin;
     const c = cfg();
     if (document.activeElement !== $('#minimo')) $('#minimo').value = c.minimo;
     $('#justif').checked = c.justifOk;
     $('#actCount').textContent = act.length;
-    $('#rosterList').innerHTML = act.length ? act.map((x) => rosterRow(x, false)).join('') : '<li class="rrow"><span class="muted">Todavía no hay bailarines. Agrégalos arriba.</span></li>';
+    const grupos = (esAdmin ? data().bloques : data().bloques.filter((b) => b.id === yo.bloque)).slice();
+    if (esAdmin && act.some((x) => !bloqueDe(x.bloque))) grupos.push({ id: '', nombre: 'Sin bloque', color: '#5B5F6B', logo: '' });
+    const html = grupos.map((g) => {
+      const del = act.filter((x) => (g.id ? x.bloque === g.id : !bloqueDe(x.bloque)));
+      if (!del.length && !esAdmin) return '';
+      return '<li class="rhead">' + logoBloque(g, 's') + '<b>' + esc(g.nombre) + '</b><span class="cnt">' + del.length + '</span></li>' + del.map((x) => rosterRow(x, false)).join('');
+    }).join('');
+    $('#rosterList').innerHTML = act.length ? html : '<li class="rrow"><span class="muted">Todavía no hay bailarines. Agrégalos arriba.</span></li>';
     $('#bajaWrap').hidden = !baja.length; $('#bajaCount').textContent = baja.length;
     $('#bajaList').innerHTML = baja.map((x) => rosterRow(x, true)).join('');
-    renderProfes();
-    renderBackup();
+    if (esAdmin) renderBackup();
   }
 
   /* ---------- orquestación ---------- */
-  function typing() { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|number|date|email)$/.test(a.type))) && a.id !== 'q'; }
+  // Campos que un redibujo reemplazaría mientras se escribe. Los del formulario de agregar y la
+  // búsqueda no se redibujan, así que no frenan la actualización.
+  const FIJOS = ['q', 'addName', 'bulkText'];
+  function typing() { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|number|date|email)$/.test(a.type))) && !FIJOS.includes(a.id); }
   function renderView() {
     ['lista', 'panel', 'bailarines'].forEach((v) => { $('#v-' + v).hidden = S.view !== v; });
     document.querySelectorAll('.tab').forEach((b) => { if (b.dataset.tab === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -582,9 +603,9 @@ export function iniciarProfesor({ datos, yo, salir }) {
   /* ---------- exportar ---------- */
   function exportCsv() {
     const st = computeStats(), q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-    const head = ['Bailarín', 'Categoría'].concat(st.sess.map((s) => fmtShort(s.fecha) + ' ' + (TIPOS[s.tipo] || s.tipo)), ['Presente', 'Tarde', 'Justificada', 'Falta', '% asistencia']);
+    const head = ['Bailarín', 'Bloque'].concat(st.sess.map((s) => fmtShort(s.fecha) + ' ' + (TIPOS[s.tipo] || s.tipo)), ['Presente', 'Tarde', 'Justificada', 'Falta', '% asistencia']);
     const rows = st.dancers.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).map((x) =>
-      [x.name, x.cat].concat(st.sess.map((s) => s.records[x.id] || ''), [x.P, x.T, x.J, x.F, x.pct == null ? '' : x.pct.toFixed(1).replace('.', ',')]));
+      [x.name, (bloqueDe(x.bloque) || {}).nombre || ''].concat(st.sess.map((s) => s.records[x.id] || ''), [x.P, x.T, x.J, x.F, x.pct == null ? '' : x.pct.toFixed(1).replace('.', ',')]));
     const csv = '﻿' + [head].concat(rows).map((r) => r.map(q).join(';')).join('\r\n');
     descargar('asistencia-tobas-mayaqui-' + todayStr() + '.csv', new Blob([csv], { type: 'text/csv' }), 'Tabla descargada.');
   }
@@ -635,13 +656,13 @@ export function iniciarProfesor({ datos, yo, salir }) {
       section('Conviene contactar');
       al.forEach((x) => { need(6); font('normal', 10); tc(C.ink); doc.text(fit(x.name, CW - 40), M, y); font('bold', 10); tc(C.bad); doc.text(x.streak + ' faltas seguidas', W - M, y, { align: 'right' }); y += 6; });
     }
-    const cols = [{ t: 'Bailarín', w: 58, a: 'left' }, { t: 'Categoría', w: 34, a: 'left' }, { t: 'Pres.', w: 15, a: 'right' }, { t: 'Tarde', w: 15, a: 'right' }, { t: 'Just.', w: 15, a: 'right' }, { t: 'Faltas', w: 15, a: 'right' }, { t: '%', w: CW - 152, a: 'right' }];
+    const cols = [{ t: 'Bailarín', w: 58, a: 'left' }, { t: 'Bloque', w: 34, a: 'left' }, { t: 'Pres.', w: 15, a: 'right' }, { t: 'Tarde', w: 15, a: 'right' }, { t: 'Just.', w: 15, a: 'right' }, { t: 'Faltas', w: 15, a: 'right' }, { t: '%', w: CW - 152, a: 'right' }];
     const head = () => { font('bold', 8.5); tc(C.muted); let x = M; cols.forEach((c) => { doc.text(c.t, c.a === 'right' ? x + c.w : x, y, { align: c.a }); x += c.w; }); y += 2; dc(C.line); doc.setLineWidth(0.3); doc.line(M, y, W - M, y); y += 4.6; };
     section('Asistencia por bailarín'); head();
     st.dancers.slice().sort((a, b) => { const av = a.pct == null ? 101 : a.pct, bv = b.pct == null ? 101 : b.pct; return av - bv || a.name.localeCompare(b.name, 'es'); }).forEach((d, i) => {
       need(6, head);
       if (i % 2 === 1) { fc(C.soft); doc.rect(M, y - 3.8, CW, 5.6, 'F'); }
-      const v = [fit(d.name, cols[0].w - 2), fit(d.cat || '—', cols[1].w - 2), d.P, d.T, d.J, d.F, d.pct == null ? '—' : Math.round(d.pct) + '%'];
+      const v = [fit(d.name, cols[0].w - 2), fit((bloqueDe(d.bloque) || {}).nombre || '—', cols[1].w - 2), d.P, d.T, d.J, d.F, d.pct == null ? '—' : Math.round(d.pct) + '%'];
       let x = M;
       cols.forEach((c, j) => {
         if (j === 6) { font('bold', 9.5); tc(d.pct != null && d.pct < st.min ? C.bad : C.ink); } else { font('normal', 9.5); tc(j === 1 ? C.muted : C.ink); }
@@ -771,23 +792,17 @@ export function iniciarProfesor({ datos, yo, salir }) {
         activeDancers().filter((x) => convocado(x, sid()) && (!S.bf || x.bloque === S.bf) && (!q || norm(x.name).indexOf(q) >= 0) && !recs[x.id]).forEach((x) => { map[x.id] = 'P'; });
         const n = Object.keys(map).length; if (n) setMarks(sid(), map, n + (n === 1 ? ' marcado presente.' : ' marcados presentes.')); return;
       }
-      if (a === 'quitarProf') {
-        const li0 = act.closest('li[data-correo]'); if (!li0) return;
-        const c0 = li0.dataset.correo, key = 'prof:' + c0;
-        if (S.armed !== key) { S.armed = key; renderProfes(); clearTimeout(armP); armP = setTimeout(() => { if (S.armed === key) { S.armed = null; renderProfes(); } }, 4000); return; }
-        clearTimeout(armP); S.armed = null;
-        if (guardWrite()) { w(datos.quitarProfesor(c0)).catch(callar); toast('Profesor quitado.'); }
-        return;
-      }
       const li = act.closest('li[data-id]'); if (!li) return; const id = li.dataset.id;
       if (a === 'expand') { S.expanded = S.expanded === id ? null : id; renderLista(); return; }
       if (a === 'clear') { setMarks(sid(), { [id]: null }); return; }
       if (a === 'edit') { S.editing = id; renderRoster(); const inp = document.querySelector('.e-name'); if (inp) inp.focus(); return; }
       if (a === 'cancel') { S.editing = null; renderRoster(); return; }
       if (a === 'save') {
-        const nm = li.querySelector('.e-name').value.replace(/\s+/g, ' ').trim(), ct = li.querySelector('.e-cat').value.trim();
+        const nm = li.querySelector('.e-name').value.replace(/\s+/g, ' ').trim(), eb = li.querySelector('.e-bloque');
         if (!nm) { toast('El nombre no puede quedar vacío.'); return; }
-        S.editing = null; editDancer(id, { name: nm, cat: ct }); renderRoster(); return;
+        const patch = { name: nm };
+        if (eb && eb.value && eb.value !== li.dataset.bloque) patch.bloque = eb.value;
+        S.editing = null; editDancer(id, patch); renderRoster(); return;
       }
       if (a === 'baja') { editDancer(id, { activo: false }); toast('Dado de baja. Su historial se conserva.', 'Deshacer', () => editDancer(id, { activo: true })); return; }
       if (a === 'alta') { editDancer(id, { activo: true }); return; }
@@ -809,7 +824,7 @@ export function iniciarProfesor({ datos, yo, salir }) {
     if ($('#app-profesor').hidden) return;
     const t = e.target, id = t.id;
     if (id === 'pTipo') { S.panel.tipo = t.value; S.chartSel = null; renderPanel(); }
-    else if (id === 'pCat') { S.panel.cat = t.value; S.chartSel = null; renderPanel(); }
+    else if (id === 'pBloque') { S.panel.bloque = t.value; S.chartSel = null; renderPanel(); }
     else if (id === 'pOrden') { S.panel.orden = t.value; renderPanel(); }
     else if (id === 'minimo') { const v = Math.max(1, Math.min(100, Math.round(Number(t.value) || 75))); t.value = v; saveConfig({ minimo: v }); }
     else if (id === 'justif') { saveConfig({ justifOk: t.checked }); }
@@ -831,17 +846,8 @@ export function iniciarProfesor({ datos, yo, salir }) {
     if (S.armed === key) { clearTimeout(armT); deleteSession(sid()); return; }
     S.armed = key; renderLista(); clearTimeout(armT); armT = setTimeout(() => { S.armed = null; if (S.view === 'lista') renderLista(); }, 4000);
   });
-  $('#addForm').addEventListener('submit', (e) => { e.preventDefault(); if (addDancers([$('#addName').value], $('#addCat').value)) { $('#addName').value = ''; $('#addName').focus(); } });
-  $('#bulkBtn').addEventListener('click', () => { if (addDancers($('#bulkText').value.split(/\r?\n/), $('#bulkCat').value)) $('#bulkText').value = ''; });
-  $('#profForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const c = $('#profCorreo').value.trim().toLowerCase(), n = $('#profNombre').value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) { toast('Escribe un correo válido.'); return; }
-    if (!guardWrite()) return;
-    w(datos.guardarProfesor(c, { nombre: n, rol: 'admin' }, correo)).catch(callar);
-    $('#profCorreo').value = ''; $('#profNombre').value = '';
-    toast('Profesor agregado. Ya puede entrar con su cuenta de Google.');
-  });
+  $('#addForm').addEventListener('submit', (e) => { e.preventDefault(); if (addDancers([$('#addName').value], $('#addBloque').value)) { $('#addName').value = ''; $('#addName').focus(); } });
+  $('#bulkBtn').addEventListener('click', () => { if (addDancers($('#bulkText').value.split(/\r?\n/), $('#bulkBloque').value)) $('#bulkText').value = ''; });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (S.nueva) { S.nueva = null; renderNueva(); } else if (S.ficha) { S.ficha = null; renderFicha(); } }
     if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('motivo')) e.target.blur();

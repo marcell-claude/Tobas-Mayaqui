@@ -366,3 +366,17 @@ test('el guía siempre crea actividades con sufijo, para no chocar con listas qu
   assert.deepEqual((await lista(r.sids[0])).bloques, [BA]);
   assert.deepEqual((await lista(S1)).bloques, [BB]);
 });
+
+test('no da los datos por cargados con una copia parcial guardada en el teléfono', async () => {
+  await sembrarBloques();
+  const db2 = env.authenticatedContext('dueno2', { email: DUENO, email_verified: true }).firestore();
+  const { query: q, limit: lim } = await import('firebase/firestore');
+  await getDocs(q(collection(db2, 'bloques'), lim(1)));
+  const vistos = [];
+  const d2 = crearDatos(db2, { rol: 'admin' });
+  extras.push(d2.suscribir((e) => { vistos.push({ cargado: e.cargado, n: e.bloques.length }); }, () => {}));
+  const t = Date.now();
+  while (!vistos.some((v) => v.cargado) && Date.now() - t < 6000) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(vistos.some((v) => v.cargado), 'llegó a cargar');
+  assert.ok(vistos.filter((v) => v.cargado).every((v) => v.n === 2), JSON.stringify(vistos));
+});

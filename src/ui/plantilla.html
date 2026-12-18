@@ -101,16 +101,15 @@
         <span class="lbl">Agregar bailarín</span>
         <form id="addForm" class="stack" autocomplete="off">
           <input type="text" id="addName" placeholder="Nombre y apellido" aria-label="Nombre del bailarín" required>
-          <input type="text" id="addCat" list="catList" placeholder="Categoría (opcional)" aria-label="Categoría">
+          <select id="addBloque" aria-label="Bloque"></select>
           <button class="btn primary block" type="submit">Agregar</button>
         </form>
-        <datalist id="catList"></datalist>
         <details class="sub">
           <summary>Pegar varios nombres a la vez</summary>
           <div class="stack" style="margin-top:6px">
             <p class="small muted">Un nombre por línea. Puedes copiar la columna de nombres de tu Excel y pegarla aquí.</p>
             <textarea id="bulkText" rows="6" aria-label="Lista de nombres" placeholder="Nombre Apellido&#10;Nombre Apellido"></textarea>
-            <input type="text" id="bulkCat" list="catList" placeholder="Categoría para todos (opcional)" aria-label="Categoría para todos">
+            <select id="bulkBloque" aria-label="Bloque para todos"></select>
             <button class="btn primary block" id="bulkBtn" type="button">Agregar nombres</button>
           </div>
         </details>
@@ -130,17 +129,7 @@
         <button class="btn block" type="button" data-act="copiarCodigos">Copiar todos los códigos</button>
       </div>
 
-      <h2 class="sec">Profesores</h2>
-      <div class="card stack">
-        <p class="small muted">Pueden pasar lista y modificar todo. Entran con su cuenta de Google.</p>
-        <ul id="profList" class="rlist"></ul>
-        <form id="profForm" class="stack" autocomplete="off">
-          <input type="email" id="profCorreo" placeholder="correo@gmail.com" aria-label="Correo del profesor" required>
-          <input type="text" id="profNombre" placeholder="Nombre (opcional)" aria-label="Nombre del profesor">
-          <button class="btn block" type="submit">Agregar profesor</button>
-        </form>
-      </div>
-
+      <div id="secCalculo">
       <h2 class="sec">Cómo se calcula</h2>
       <div class="card stack">
         <label class="fld"><span class="small muted">Asistencia mínima esperada (%)</span><input type="number" id="minimo" min="1" max="100" inputmode="numeric"></label>
@@ -148,8 +137,12 @@
         <p class="small muted">Llegar tarde cuenta como asistencia. Quien queda sin marcar en una lista no cuenta en esa lista.</p>
       </div>
 
+      </div>
+
+      <div id="secRespaldo">
       <h2 class="sec">Respaldo</h2>
       <div class="card stack" id="backupBox"></div>
+      </div>
     </section>
   </main>
 </div>

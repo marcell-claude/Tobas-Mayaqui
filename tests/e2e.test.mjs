@@ -297,3 +297,61 @@ test('al abrir, el administrador ve la actividad de hoy', async () => {
   await p.screenshot({ path: `${FOTOS}/e2e-admin-hoy.png` });
   await ctx.close();
 });
+
+const filaRoster = (p, b, nombre) => p.locator(`#rosterList li.rrow[data-bloque="${b}"]`, { hasText: nombre });
+async function fichaPorNombre(nombre) {
+  return conDb(async (db) => (await getDocs(collection(db, 'bailarines'))).docs.map((d) => ({ id: d.id, ...d.data() })).find((x) => x.name === nombre));
+}
+
+test('el administrador agrega un bailarín a Alkamari y luego lo cambia de bloque', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.click('[data-tab="bailarines"]');
+  await p.waitForSelector(`#addBloque option[value="${BC}"]`, { state: 'attached' });
+  await p.fill('#addName', 'Hugo Condori');
+  await p.selectOption('#addBloque', BC);
+  await p.click('#addForm button[type="submit"]');
+  await filaRoster(p, BC, 'Hugo Condori').waitFor();
+  assert.equal((await esperarQue(() => fichaPorNombre('Hugo Condori'))).bloque, BC);
+  await filaRoster(p, BC, 'Hugo Condori').locator('[data-act="edit"]').click();
+  await p.selectOption('.e-bloque', BB);
+  await p.click('[data-act="save"]');
+  await filaRoster(p, BB, 'Hugo Condori').waitFor();
+  await esperarQue(async () => (await fichaPorNombre('Hugo Condori')).bloque === BB);
+  await ctx.close();
+});
+
+test('la guía agrega bailarines a su bloque y no ve el cálculo ni el respaldo', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx, 'guia@t.cl');
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.click('[data-tab="bailarines"]');
+  assert.equal(await p.isVisible('#addBloque'), false);
+  assert.equal(await p.isVisible('#secCalculo'), false);
+  assert.equal(await p.isVisible('#secRespaldo'), false);
+  await p.fill('#addName', 'Gabriela Flores');
+  await p.click('#addForm button[type="submit"]');
+  await filaRoster(p, BB, 'Gabriela Flores').waitFor();
+  assert.equal((await esperarQue(() => fichaPorNombre('Gabriela Flores'))).bloque, BB);
+  const nombres = await p.locator('#rosterList li.rrow b').allTextContents();
+  assert.ok(nombres.every((n) => !['Ana Pérez', 'Beto Soto'].includes(n)));
+  await ctx.close();
+});
+
+test('el panel muestra la asistencia por bloque y el Excel trae la columna Bloque', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.click('[data-tab="panel"]');
+  await p.waitForFunction(() => document.querySelectorAll('#pBloque option').length === 4);
+  assert.match(await p.textContent('#v-panel'), /Por bloque/);
+  assert.match(await p.textContent('#v-panel'), /Sumaqwarmi/);
+  await p.selectOption('#pBloque', BB);
+  assert.doesNotMatch(await p.textContent('#v-panel .rk'), /Ana Pérez/);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="csv"]')]);
+  const csv = readFileSync(await dl.path(), 'utf8');
+  assert.match(csv.split('\n')[0], /"Bloque"/);
+  assert.match(csv, /"Camila Rojas";"Sumaqwarmi"/);
+  await ctx.close();
+});

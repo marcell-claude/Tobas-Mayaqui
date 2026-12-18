@@ -84,10 +84,13 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
     const qB = admin ? collection(db, 'bailarines') : query(collection(db, 'bailarines'), where('bloque', '==', miBloque));
     const qL = admin ? collection(db, 'listas') : query(collection(db, 'listas'), where('bloques', 'array-contains', miBloque));
     const mapa = (sn) => { const m = {}; sn.forEach((d) => { m[d.id] = d.data(); }); return m; };
+    // Una copia guardada en el teléfono puede estar incompleta: con conexión, solo cuenta como
+    // cargado lo que confirmó el servidor. Sin conexión, la copia es lo que hay.
+    const confirmado = (sn) => !sn.metadata.fromCache || (typeof navigator !== 'undefined' && navigator.onLine === false);
     const subs = [
-      onSnapshot(qB, opts, (sn) => { crudo.bailarines = mapa(sn); recibido.b = true; pendiente.b = sn.metadata.hasPendingWrites; emitir(); }, onError),
-      onSnapshot(qL, opts, (sn) => { crudo.listas = mapa(sn); recibido.l = true; pendiente.l = sn.metadata.hasPendingWrites; emitir(); }, onError),
-      onSnapshot(collection(db, 'bloques'), opts, (sn) => { crudo.bloques = mapa(sn); recibido.k = true; pendiente.k = sn.metadata.hasPendingWrites; emitir(); }, onError),
+      onSnapshot(qB, opts, (sn) => { crudo.bailarines = mapa(sn); recibido.b = recibido.b || confirmado(sn); pendiente.b = sn.metadata.hasPendingWrites; emitir(); }, onError),
+      onSnapshot(qL, opts, (sn) => { crudo.listas = mapa(sn); recibido.l = recibido.l || confirmado(sn); pendiente.l = sn.metadata.hasPendingWrites; emitir(); }, onError),
+      onSnapshot(collection(db, 'bloques'), opts, (sn) => { crudo.bloques = mapa(sn); recibido.k = recibido.k || confirmado(sn); pendiente.k = sn.metadata.hasPendingWrites; emitir(); }, onError),
       onSnapshot(doc(db, 'config', 'main'), opts, (sn) => {
         crudo.config = sn.exists() ? sn.data() : {}; pendiente.c = sn.metadata.hasPendingWrites; emitir();
       }, onError)
