@@ -12,12 +12,14 @@ const VALID = { test: esSid };
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const VACIO = { dancers: {}, sessions: {}, config: { minimo: 75, justifOk: true }, profesores: [], pendientes: false, cargado: false };
 
-export function iniciarProfesor({ datos, correo, salir }) {
+export function iniciarProfesor({ datos, yo, salir }) {
+  const correo = yo.correo, esAdmin = yo.rol === 'admin';
   const S = {
     real: VACIO, ready: false, sinPermiso: false,
     view: 'lista', fecha: todayStr(), tipo: 'ensayo', busca: '', cat: '', soloSin: false, expanded: null,
     panel: { rango: 'todo', tipo: 'todos', cat: '', orden: 'asc' }, chartSel: null, ficha: null,
-    editing: null, armed: null, restore: null, picked: false, stripSel: '', nueva: null
+    editing: null, armed: null, restore: null, picked: false, stripSel: '', nueva: null,
+    migracion: '' // '', 'corriendo' o 'fallo'
   };
 
   /* ---------- lectura ---------- */
@@ -194,6 +196,8 @@ export function iniciarProfesor({ datos, correo, salir }) {
   function renderBanner() {
     let h = '';
     if (S.sinPermiso) h = '<div class="note bad">Esta cuenta no tiene permiso de profesor. Pide a quien administra la app que agregue tu correo.</div>';
+    else if (S.migracion === 'corriendo') h = '<div class="note">Preparando bloques…</div>';
+    else if (S.migracion === 'fallo') h = '<div class="note bad">No se pudieron preparar los bloques. Revisa la conexión y que las reglas nuevas estén publicadas en Firebase, y vuelve a abrir la app.</div>';
     else if (!navigator.onLine) h = '<div class="note warn">Sin señal. Las marcas quedan guardadas en este celular y se envían solas cuando vuelva la conexión.</div>';
     $('#banner').innerHTML = h;
   }
@@ -770,6 +774,12 @@ export function iniciarProfesor({ datos, correo, salir }) {
   renderAll();
   const detener = datos.suscribir((estado) => {
     S.real = estado; S.ready = true;
+    if (esAdmin && estado.cargado && Number(estado.config.esquema) !== 2 && !S.migracion) {
+      S.migracion = 'corriendo';
+      datos.migrarABloques()
+        .then(() => { S.migracion = 'listo'; renderAll(true); })
+        .catch(() => { S.migracion = 'fallo'; renderAll(true); });
+    }
     if (!S.picked && estado.cargado) { S.picked = true; pick(); }
     renderAll(true);
   }, (err) => {

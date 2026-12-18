@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, updateDoc } from 'firebase/firestore';
 import { servir } from '../scripts/servir.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DUENO = 'dueno@test.cl';
 const URL0 = 'http://127.0.0.1:5173/';
 const S25 = '2026-11-25_ensayo', S27 = '2026-11-27_ensayo';
+const BB = 'BB0000000000000000bb';
 const FOTOS = '.superpowers/shots';
 let env, srv, browser;
 
@@ -61,6 +62,36 @@ async function profesor(ctx, email = DUENO, q = '?nosw') {
   return p;
 }
 const fila = (p, nombre) => p.locator('li.row', { hasText: nombre });
+async function conDb(fn) { let r; await env.withSecurityRulesDisabled(async (ctx) => { r = await fn(ctx.firestore()); }); return r; }
+async function esperarQue(fn, ms = 15000) {
+  const t = Date.now();
+  for (;;) {
+    const r = await fn();
+    if (r) return r;
+    if (Date.now() - t > ms) throw new Error('timeout esperando el emulador');
+    await new Promise((res) => setTimeout(res, 200));
+  }
+}
+
+test('al entrar el dueño, los datos antiguos pasan a Auqakuna', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx);
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  const r = await esperarQue(() => conDb(async (db) => {
+    const cfg = (await getDoc(doc(db, 'config/main'))).data();
+    if (!cfg || cfg.esquema !== 2) return null;
+    const bloques = await getDocs(collection(db, 'bloques'));
+    const bail = await getDocs(collection(db, 'bailarines'));
+    const listas = await getDocs(collection(db, 'listas'));
+    return { bloques: bloques.docs.map((d) => ({ id: d.id, ...d.data() })), bail: bail.docs.map((d) => d.data()), listas: listas.docs.map((d) => d.data()) };
+  }));
+  assert.equal(r.bloques.length, 1);
+  assert.equal(r.bloques[0].nombre, 'Auqakuna');
+  assert.ok(r.bail.every((x) => x.bloque === r.bloques[0].id));
+  assert.ok(r.listas.every((x) => x.bloques.length === 1 && x.bloques[0] === r.bloques[0].id));
+  await ctx.close();
+});
+
 
 test('el profesor marca asistencia y motivo, y se guarda', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -136,5 +167,36 @@ test('sin señal: la marca queda en el teléfono y se sube al volver', async () 
   await ctx.setOffline(false);
   const f = await esperarFicha('AAAA2222', (f) => f.registros[S27]?.e === 'P', 30000);
   assert.equal(f.registros[S27].m, 'Enferma');
+  await ctx.close();
+});
+
+test('una cuenta de guía sin bloque asignado no entra', async () => {
+  await conDb((db) => setDoc(doc(db, 'profesores/sinbloque@t.cl'), { nombre: 'Sin bloque', rol: 'guia' }));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx, 'sinbloque@t.cl');
+  await p.waitForSelector('#googleErr:not([hidden])');
+  assert.match(await p.textContent('#googleErr'), /no tiene un bloque asignado/);
+  assert.equal(await p.isVisible('#app-profesor'), false);
+  await ctx.close();
+});
+
+test('la guía ve en la lista solo a los bailarines de su bloque', async () => {
+  await conDb(async (db) => {
+    const au = (await getDocs(collection(db, 'bloques'))).docs.find((d) => d.data().nombre === 'Auqakuna').id;
+    await setDoc(doc(db, `bloques/${BB}`), { nombre: 'Sumaqwarmi', color: '#7B3FA6', logo: '', orden: 1 });
+    await setDoc(doc(db, 'bailarines/CCCC4444'), { name: 'Camila Rojas', bloque: BB, activo: true, alta: '2026-07-01', registros: {} });
+    await updateDoc(doc(db, `listas/${S27}`), { bloques: [au, BB] });
+    await setDoc(doc(db, 'profesores/guia@t.cl'), { nombre: 'Lucía', rol: 'guia', bloque: BB });
+  });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await profesor(ctx, 'guia@t.cl');
+  await p.waitForSelector('#app-profesor:not([hidden])');
+  await p.click(`[data-sess="${S27}"]`);
+  await p.waitForSelector('li.row:has-text("Camila Rojas")');
+  const nombres = await p.locator('li.row .n').allTextContents();
+  assert.deepEqual(nombres, ['Camila Rojas']);
+  await fila(p, 'Camila Rojas').locator('button[data-v="P"]').click();
+  await esperarFicha('CCCC4444', (f) => f.registros[S27]?.e === 'P');
+  await p.screenshot({ path: `${FOTOS}/e2e-guia.png` });
   await ctx.close();
 });

@@ -8,13 +8,13 @@ import {
   getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signInWithCredential, signInWithRedirect, signOut, onAuthStateChanged
 } from 'firebase/auth';
 import { firebaseConfig } from './config.js';
-import { crearDatos, leerEstudiante } from './datos.js';
+import { crearDatos, leerEstudiante, perfilProfesor } from './datos.js';
 import { normalizarCodigo } from './codigos.js';
 import { iniciarProfesor } from './ui/profesor.js';
 import { htmlEstudiante } from './ui/estudiante.js';
 import { $, esc, mostrar, guardado, iniciarToast } from './ui/comun.js';
 
-const K_ROL = 'tm-rol', K_COD = 'tm-codigo';
+const K_ROL = 'tm-rol', K_COD = 'tm-codigo', K_YO = 'tm-yo';
 const params = new URLSearchParams(location.search);
 const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || params.has('emu');
 
@@ -146,27 +146,52 @@ function arrancar() {
 
   /* ---------- profesor ---------- */
   let profesorIniciado = false;
+  // Quién es: un perfil en /profesores (administrador, guía o sub guía) o el dueño, que no
+  // necesita perfil y es el único que puede listar los bloques sin tenerlo. Sin conexión se usa
+  // lo último que se supo de este correo en este teléfono.
+  function yoGuardado(correo) {
+    try { const y = JSON.parse(guardado.get(K_YO) || 'null'); return y && y.correo === correo ? y : null; } catch (e) { return null; }
+  }
+  async function quienSoy(correo) {
+    if (!navigator.onLine) { const y = yoGuardado(correo); if (y) return y; throw new Error('sin-conexion'); }
+    try {
+      const p = await perfilProfesor(db, correo);
+      if (p) return { correo, rol: p.rol, bloque: p.bloque };
+      await getDocs(query(collection(db, 'bloques'), limit(1)));
+      return { correo, rol: 'admin', bloque: '' };
+    } catch (e) {
+      if (e && e.code === 'permission-denied') return null;
+      const y = yoGuardado(correo);
+      if (y) return y;
+      throw e;
+    }
+  }
+  async function noEntra(texto) {
+    guardado.del(K_ROL); guardado.del(K_YO);
+    await signOut(auth).catch(() => {});
+    verInicio();
+    errorEn('#googleErr', texto);
+  }
   async function entrarProfesor(user) {
     const correo = String(user.email || '').toLowerCase();
+    let yo;
     try {
-      await getDocs(query(collection(db, 'listas'), limit(1)));
+      yo = await quienSoy(correo);
     } catch (e) {
-      if (e && e.code === 'permission-denied') {
-        guardado.del(K_ROL);
-        await signOut(auth).catch(() => {});
-        verInicio();
-        errorEn('#googleErr', 'La cuenta ' + correo + ' no está autorizada como profesor. Pide a quien administra la app que agregue tu correo.');
-        return;
-      }
+      verInicio();
+      errorEn('#googleErr', 'Necesitas conexión para entrar la primera vez.');
+      return;
     }
+    if (!yo) return noEntra('La cuenta ' + correo + ' no está autorizada como profesor. Pide a quien administra la app que agregue tu correo.');
+    if (yo.rol !== 'admin' && !yo.bloque) return noEntra('Tu cuenta no tiene un bloque asignado. Pide a quien administra la app que te asigne uno.');
     if (profesorIniciado) return;
     profesorIniciado = true;
-    guardado.set(K_ROL, 'profesor'); guardado.del(K_COD);
+    guardado.set(K_ROL, 'profesor'); guardado.del(K_COD); guardado.set(K_YO, JSON.stringify(yo));
     mostrar('app-profesor');
     iniciarProfesor({
-      datos: crearDatos(db), correo,
+      datos: crearDatos(db, yo.rol === 'admin' ? { rol: 'admin' } : { rol: yo.rol, bloque: yo.bloque }), yo,
       salir: async () => {
-        guardado.del(K_ROL);
+        guardado.del(K_ROL); guardado.del(K_YO);
         await signOut(auth).catch(() => {});
         location.replace(location.pathname);
       }
