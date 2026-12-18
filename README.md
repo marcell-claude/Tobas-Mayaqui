@@ -2,8 +2,10 @@
 
 App web instalable para pasar lista en los ensayos de Tobas Mayaqui.
 
-- **Profesores** entran con Google y pueden pasar lista, editar bailarines y listas, ver el panel y descargar PDF, Excel y respaldos.
-- **Estudiantes** escriben su código secreto (por ejemplo `K7M2-QX9P`) y ven solo su propia asistencia.
+- Los bailarines están separados por **bloques** (por ejemplo Auqakuna, Sumaqwarmi y Alkamari), cada uno con su logo y su color.
+- **Administradores** entran con Google y pueden hacer todo: pasar lista, editar bailarines, listas y bloques, ver el panel y descargar PDF, Excel y respaldos.
+- **Guía y sub guía** de un bloque entran con Google y solo ven y cambian su propio bloque.
+- **Bailarines** escriben su código secreto (por ejemplo `K7M2-QX9P`) y ven solo su propia asistencia.
 - Funciona sin señal: las marcas quedan en el teléfono y se envían al volver la conexión.
 
 Los datos viven en Firebase (Firestore) y están protegidos por las reglas de `firestore.rules`.
@@ -34,6 +36,32 @@ El código de este repositorio es público, pero **los datos no**.
 2. Pestaña **Bailarines → Respaldo → Restaurar desde un archivo** y elige el respaldo
    (sirve el archivo que descarga la app anterior o el convertido con `scripts/convertir-artefacto.mjs`).
 3. En **Bailarines → Códigos de estudiantes → Copiar todos los códigos** obtienes la lista para repartir.
+
+## Actualizar a bloques (una sola vez)
+
+El orden importa: **primero las reglas, después la app nueva**. La app nueva no funciona con las reglas antiguas;
+la app antigua, en cambio, sigue sirviendo para pasar lista con las reglas nuevas mientras tanto.
+
+1. **Pegar las reglas nuevas.** En <https://console.firebase.google.com> → tu proyecto →
+   **Firestore Database → Reglas**: borra todo, pega el contenido nuevo de `firestore.rules`
+   **reemplazando `__CORREO_DUENO__` por tu Gmail en minúsculas**, y toca **Publicar**.
+2. **Publicar la app nueva** subiendo los cambios a la rama `main` (se publica sola en un par de minutos).
+3. **Primer ingreso del administrador.** Entra con tu cuenta de Google. La app muestra
+   «Preparando bloques…» y hace el cambio sola, una única vez: crea el bloque **Auqakuna** y deja en él
+   a todos los bailarines y todas las listas que ya existían. No se pierde ni cambia ninguna marca.
+   Si aparece «No se pudieron preparar los bloques», revisa la conexión y que publicaste las reglas del paso 1,
+   y vuelve a abrir la app.
+4. **Crear los otros bloques.** Pestaña **Bloques → + Nuevo bloque**: escribe el nombre, elige un color,
+   toca **Subir logo** para elegir la imagen desde el teléfono o el computador, y toca **Guardar**.
+5. **Registrar guía y sub guía.** En la hoja de cada bloque escribe el Gmail (y el nombre) del guía y del
+   sub guía, y toca **Guardar**. Esas personas entran con su cuenta de Google y solo ven su bloque.
+   Cada persona puede estar en un solo bloque.
+6. **Mover bailarines.** En la hoja del bloque, cada bailarín tiene un selector para pasarlo a otro bloque.
+   También se puede cambiar desde **Bailarines** al editar a cada uno.
+7. **Otros administradores.** En **Bloques → Administradores** agrega el Gmail de quien deba poder hacer todo.
+
+Al pasar lista, **+ Nueva** pregunta «¿Quiénes van?»: todos los bloques (ensayo conjunto) o solo algunos
+(por ejemplo, un ensayo extra de un bloque). Un guía crea actividades solo para su bloque.
 
 ## Para desarrollar
 
