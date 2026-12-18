@@ -344,7 +344,7 @@ export function iniciarProfesor({ datos, correo, salir }) {
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Asistencia por lista">';
     [0, 50, 100].forEach((v) => { s += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="gt" x="' + (L - 5) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + v + '</text>'; });
     ps.forEach((p, i) => {
-      const cx = L + band * i + band / 2, v = p.pct == null ? 0 : p.pct, h = ph * v / 100, col = (p.pct != null && p.pct < min) ? 'var(--warn)' : 'var(--accent)';
+      const cx = L + band * i + band / 2, v = p.pct == null ? 0 : p.pct, h = ph * v / 100, col = (p.pct != null && p.pct < min) ? 'var(--warn)' : 'var(--ok)';
       s += '<g class="bg' + (i === sel ? ' sel' : '') + '" data-bar="' + i + '"><rect x="' + (L + band * i) + '" y="' + T + '" width="' + band + '" height="' + ph + '" fill="transparent"/><rect class="b" x="' + (cx - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + h + '" rx="2" fill="' + col + '"/></g>';
       if ((n - 1 - i) % k === 0) s += '<text class="gt" x="' + cx + '" y="' + (H - 7) + '" text-anchor="middle">' + fmtShort(p.fecha) + '</text>';
     });
@@ -547,7 +547,7 @@ export function iniciarProfesor({ datos, correo, salir }) {
       dc(C.line); doc.setLineWidth(0.2); font('normal', 7); tc(C.muted);
       [0, 50, 100].forEach((v) => { const yy = y + ch - ch * v / 100; doc.line(cl, yy, cl + cw, yy); doc.text(String(v), cl - 2, yy + 1, { align: 'right' }); });
       ps.forEach((p, i) => {
-        const v = p.pct || 0, bh = ch * v / 100, cx = cl + band * i + band / 2, col = p.pct != null && p.pct < st.min ? C.warn : C.accent;
+        const v = p.pct || 0, bh = ch * v / 100, cx = cl + band * i + band / 2, col = p.pct != null && p.pct < st.min ? C.warn : C.ok;
         fc(col); if (bh > 0) doc.rect(cx - barw / 2, y + ch - bh, barw, bh, 'F');
         if (ps.length <= 10 || (ps.length - 1 - i) % 2 === 0) { tc(C.muted); doc.text(fmtShort(p.fecha), cx, y + ch + 4, { align: 'center' }); }
       });

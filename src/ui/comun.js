@@ -1,4 +1,5 @@
 import { partesSid, fechaLocal } from '../listas.js';
+import { iniciales } from '../bloques.js';
 // Utilidades compartidas por las pantallas.
 export const TIPOS = { ensayo: 'Ensayo', presentacion: 'Presentación', reunion: 'Reunión' };
 export const EST = { P: 'Presente', T: 'Tarde', F: 'Falta', J: 'Justificada' };
@@ -69,4 +70,13 @@ export function mostrar(id) {
     document.getElementById(p).hidden = p !== id;
   }
   window.scrollTo(0, 0);
+}
+
+// Logo de un bloque: su imagen, o un cuadrado de su color con las dos primeras letras.
+// Tamaños con la clase: xs, s, m, l, xl.
+export function logoBloque(b, clase = '') {
+  if (!b) return '';
+  const c = 'lg' + (clase ? ' ' + clase : '');
+  if (b.logo) return '<img class="' + c + '" src="' + esc(b.logo) + '" alt="">';
+  return '<span class="' + c + '" style="--c:' + esc(b.color) + '" aria-hidden="true">' + esc(iniciales(b.nombre)) + '</span>';
 }
