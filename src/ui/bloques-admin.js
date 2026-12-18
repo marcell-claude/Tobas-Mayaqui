@@ -101,6 +101,16 @@ export function iniciarBloquesAdmin({ datos, yo, obtenerEstado, alCambiar }) {
     const guia = X.guia.correo.trim().toLowerCase(), sub = X.sub.correo.trim().toLowerCase();
     for (const c of [guia, sub]) if (c && !CORREO_RE.test(c)) { toast('Revisa el correo: ' + c); return; }
     if (guia && guia === sub) { toast('El guía y el sub guía deben ser personas distintas.'); return; }
+    // Cada cuenta tiene un solo papel: no se convierte sin aviso a un administrador en guía,
+    // ni se saca al guía de otro bloque.
+    for (const [c, papel] of [[guia, 'guía'], [sub, 'sub guía']]) {
+      if (!c) continue;
+      if (c === yo.correo) { toast('Tu cuenta ya es de administrador: ves y marcas todos los bloques.'); return; }
+      const p = E().profesores.find((x) => x.correo === c);
+      if (p && p.rol === 'admin') { toast('Esa cuenta ya es de administrador y ve todos los bloques. Para dejarla solo como ' + papel + ', primero quítala de Administradores.'); return; }
+      const otro = p && p.bloque !== X.id ? E().bloques.find((b) => b.id === p.bloque) : null;
+      if (otro) { toast('Esa cuenta ya es ' + (p.rol === 'subguia' ? 'sub guía' : 'guía') + ' de ' + otro.nombre + '. Para cambiarla de bloque, primero borra el correo en la hoja de ' + otro.nombre + '.'); return; }
+    }
     if (!conexion('guardar el bloque')) return;
     X.guardando = true; dibujarHoja();
     try {

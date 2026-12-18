@@ -156,9 +156,16 @@ function arrancar() {
     if (!navigator.onLine) { const y = yoGuardado(correo); if (y) return y; throw new Error('sin-conexion'); }
     try {
       const p = await perfilProfesor(db, correo);
-      if (p) return { correo, rol: p.rol, bloque: p.bloque };
-      await getDocs(query(collection(db, 'bloques'), limit(1)));
-      return { correo, rol: 'admin', bloque: '' };
+      if (p && p.rol === 'admin') return { correo, rol: 'admin', bloque: '' };
+      // Administrador es quien puede listar los perfiles: así el dueño sigue siéndolo aunque
+      // tenga un perfil de guía. Si no puede, vale su perfil de guía o sub guía.
+      try {
+        await getDocs(query(collection(db, 'profesores'), limit(1)));
+        return { correo, rol: 'admin', bloque: '' };
+      } catch (e) {
+        if (!(e && e.code === 'permission-denied')) throw e;
+      }
+      return p ? { correo, rol: p.rol, bloque: p.bloque } : null;
     } catch (e) {
       if (e && e.code === 'permission-denied') return null;
       const y = yoGuardado(correo);

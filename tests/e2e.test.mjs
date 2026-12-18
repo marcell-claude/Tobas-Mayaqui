@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, collection, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, updateDoc, deleteDoc } from 'firebase/firestore';
 import { servir } from '../scripts/servir.mjs';
 import { fechaLocal } from '../src/listas.js';
 
@@ -452,4 +452,36 @@ test('agregar y quitar un administrador', async () => {
   await p.click('[data-quitaradmin="admin3@t.cl"]');
   await esperarQue(async () => (await leerDoc('profesores/admin3@t.cl')) === null);
   await ctx.close();
+});
+
+test('no se anota como guía a un administrador, a uno mismo ni al guía de otro bloque', async () => {
+  await conDb((db) => setDoc(doc(db, 'profesores/admin4@t.cl'), { nombre: 'Rosa', rol: 'admin' }));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  await abrirBloques(p);
+  await p.click(`[data-eb="${BC}"]`);
+  const intentar = async (correo, texto) => {
+    await p.evaluate(() => { document.querySelector('#toast').hidden = true; });
+    await p.fill('#bSubCorreo', correo);
+    await p.click('[data-act="bGuardar"]');
+    await p.waitForFunction((t) => { const el = document.querySelector('#toast'); return !el.hidden && el.textContent.includes(t); }, texto);
+  };
+  await intentar('admin4@t.cl', 'quítala de Administradores');
+  await intentar(DUENO, 'Tu cuenta ya es de administrador');
+  await intentar('guia@t.cl', 'ya es guía de Sumaqwarmi');
+  assert.equal(await p.isVisible('#hojaBloque'), true);
+  assert.equal((await leerDoc('profesores/admin4@t.cl')).rol, 'admin');
+  assert.equal((await leerDoc('profesores/guia@t.cl')).bloque, BB);
+  assert.equal(await leerDoc(`profesores/${DUENO}`), null);
+  await ctx.close();
+});
+
+test('el dueño anotado como guía de un bloque sigue entrando como administrador', async () => {
+  await conDb((db) => setDoc(doc(db, `profesores/${DUENO}`), { nombre: 'Dueño', rol: 'guia', bloque: BB }));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await entrar(ctx);
+  assert.equal(await p.isVisible('.tab[data-tab="bloques"]'), true);
+  assert.equal(await p.isVisible('#pillBloque'), false);
+  await ctx.close();
+  await conDb((db) => deleteDoc(doc(db, `profesores/${DUENO}`)));
 });

@@ -55,7 +55,8 @@ la app antigua, en cambio, sigue sirviendo para pasar lista con las reglas nueva
    toca **Subir logo** para elegir la imagen desde el teléfono o el computador, y toca **Guardar**.
 5. **Registrar guía y sub guía.** En la hoja de cada bloque escribe el Gmail (y el nombre) del guía y del
    sub guía, y toca **Guardar**. Esas personas entran con su cuenta de Google y solo ven su bloque.
-   Cada persona puede estar en un solo bloque.
+   Cada persona puede estar en un solo bloque. A un administrador (ni a ti) no hace falta anotarlo como guía:
+   ya ve y marca todos los bloques. Si eliminas un bloque, su guía y sub guía dejan de tener acceso.
 6. **Mover bailarines.** En la hoja del bloque, cada bailarín tiene un selector para pasarlo a otro bloque.
    También se puede cambiar desde **Bailarines** al editar a cada uno.
 7. **Otros administradores.** En **Bloques → Administradores** agrega el Gmail de quien deba poder hacer todo.

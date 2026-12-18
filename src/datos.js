@@ -297,10 +297,13 @@ export function crearDatos(db, alcance = { rol: 'admin' }) {
     await b.commit();
   }
 
+  // Al eliminar un bloque, su guía y sub guía pierden el acceso: ya no les queda bloque que ver.
   async function eliminarBloque(id) {
     if (Object.values(crudo.bailarines).some((x) => x.bloque === id)) throw new Error('tiene-bailarines');
+    const suyos = await getDocs(query(collection(db, 'profesores'), where('bloque', '==', id)));
     const b = writeBatch(db);
     b.delete(doc(db, 'bloques', id));
+    suyos.forEach((d) => { if ((d.data().rol || 'admin') !== 'admin') b.delete(d.ref); });
     await b.commit();
   }
 

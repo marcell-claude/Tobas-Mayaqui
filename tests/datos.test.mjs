@@ -200,6 +200,21 @@ test('crear, editar y eliminar bloques', async () => {
   await esperar((e) => e.bloques.length === 2);
 });
 
+test('eliminar un bloque quita también el acceso de su guía y sub guía', async () => {
+  await sembrarBloques();
+  await sembrar(async (d) => {
+    await setDoc(doc(d, 'profesores', 'guia@t.cl'), { nombre: 'Lucía', rol: 'guia', bloque: BA });
+    await setDoc(doc(d, 'profesores', 'sub@t.cl'), { nombre: 'Pedro', rol: 'subguia', bloque: BA });
+    await setDoc(doc(d, 'profesores', 'otra@t.cl'), { nombre: 'Rosa', rol: 'guia', bloque: BB });
+    await setDoc(doc(d, 'profesores', 'admin@t.cl'), { nombre: 'Admin', rol: 'admin' });
+  });
+  await esperar((e) => e.cargado && e.bloques.length === 2 && e.profesores.length === 4);
+  await datos.eliminarBloque(BA);
+  await esperar((e) => e.bloques.length === 1);
+  const quedan = (await getDocs(collection(db, 'profesores'))).docs.map((d) => d.id).sort();
+  assert.deepEqual(quedan, ['admin@t.cl', 'otra@t.cl']);
+});
+
 test('cambiar código conserva bloque e historial', async () => {
   await sembrarBloques();
   await esperar((e) => e.cargado && e.bloques.length === 2);
