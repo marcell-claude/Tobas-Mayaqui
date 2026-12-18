@@ -41,6 +41,7 @@ puede tener su ensayo extra; los bailarines encuentran los videos de su bloque e
 
 - Un bailarín en varios bloques.
 - Que guías o sub guías agreguen videos.
+- Tramos guardados con nombre por el administrador en cada video (se puede sumar más adelante).
 - Videos privados en YouTube o guardados en Firebase (el almacenamiento de archivos exige plan con tarjeta).
 - Notificaciones, pagos, check-in del propio bailarín.
 
@@ -85,6 +86,7 @@ La parte 1 cambia la forma de pasar lista; se prueba en ensayos reales antes de 
 - Cada guía o sub guía pertenece a **un solo bloque**.
 - Solo el administrador sube videos. Videos en YouTube como "no listados" y también enlaces de Drive.
 - En la app, las carpetas de videos copian el orden de Drive (carpeta por paso).
+- Cada bailarín marca el tramo del video que quiere repetir; no hay tramos guardados por el administrador.
 - Cada bloque tiene su logo, que el administrador sube.
 - Color de la app: el naranja del logo, con encabezado negro (aprobado en el boceto).
 - Entrega en dos partes.
