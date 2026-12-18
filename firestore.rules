@@ -1,34 +1,107 @@
 rules_version = '2';
 // Reglas de Asistencia Tobas Mayaqui.
 // Antes de pegarlas en la consola de Firebase, reemplaza __CORREO_DUENO__ por tu Gmail en minúsculas.
+//
+// Roles:
+// - Dueño: el correo de arriba. Siempre es administrador.
+// - Administrador: perfil en /profesores con rol "admin" (un perfil sin rol también cuenta como admin).
+// - Guía y sub guía: perfil con rol "guia" o "subguia" y un "bloque". Solo ven y cambian su bloque.
+// - Bailarín: sin cuenta; lee su ficha conociendo su código.
 service cloud.firestore {
   match /databases/{database}/documents {
     function correo() {
       return request.auth.token.email.lower();
     }
+    function verificado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function esDueno() {
+      return verificado() && correo() == '__CORREO_DUENO__';
+    }
+    function rutaPerfil() {
+      return /databases/$(database)/documents/profesores/$(correo());
+    }
+    function tienePerfil() {
+      return verificado() && exists(rutaPerfil());
+    }
+    function perfil() {
+      return get(rutaPerfil()).data;
+    }
+    function rol() {
+      return perfil().get('rol', 'admin');
+    }
+    function esAdmin() {
+      return esDueno() || (tienePerfil() && rol() == 'admin');
+    }
     function esProfesor() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && (correo() == '__CORREO_DUENO__'
-            || exists(/databases/$(database)/documents/profesores/$(correo())));
+      return esDueno() || tienePerfil();
+    }
+    function miBloque() {
+      return perfil().get('bloque', '');
+    }
+    function esGuia() {
+      return !esDueno() && tienePerfil() && rol() in ['guia', 'subguia'] && miBloque() != '';
+    }
+    function esGuiaDe(b) {
+      return esGuia() && miBloque() == b;
+    }
+    function bloqueValido(d) {
+      return d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 40
+        && d.color is string && d.color.matches('^#[0-9A-Fa-f]{6}$')
+        && (!('logo' in d) || d.logo == ''
+            || (d.logo is string && d.logo.size() <= 200000
+                && d.logo.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')));
+    }
+    function perfilValido(d) {
+      return 'rol' in d && d.rol in ['admin', 'guia', 'subguia']
+        && (d.rol == 'admin' || (d.get('bloque', '') is string && d.get('bloque', '') != ''));
     }
 
     // Ficha de cada bailarín. Su id es el código secreto: quien lo conoce puede leer
-    // esa ficha y nada más (no se permite listar la colección).
+    // esa ficha. Listar la colección es solo para administradores, o para un guía
+    // filtrando por su propio bloque.
     match /bailarines/{codigo} {
       allow get: if true;
-      allow list, delete: if esProfesor();
-      allow create, update: if esProfesor() && codigo.matches('^[A-HJ-NP-Z2-9]{8}$');
+      allow list: if esAdmin() || (esGuia() && resource.data.bloque == miBloque());
+      allow create: if codigo.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && (esAdmin() || esGuiaDe(request.resource.data.get('bloque', '')));
+      allow update: if codigo.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && (esAdmin()
+            || (esGuiaDe(resource.data.get('bloque', ''))
+                && request.resource.data.get('bloque', '') == resource.data.get('bloque', '')));
+      allow delete: if esAdmin() || esGuiaDe(resource.data.get('bloque', ''));
     }
+
+    // Actividades (listas). "bloques" dice qué bloques están convocados.
     match /listas/{id} {
-      allow read, write: if esProfesor();
+      allow read: if esAdmin() || (esGuia() && miBloque() in resource.data.bloques);
+      allow create: if esAdmin() || (esGuia() && request.resource.data.bloques == [miBloque()]);
+      allow update: if esAdmin()
+        || (esGuia() && resource.data.bloques == [miBloque()]
+            && request.resource.data.bloques == [miBloque()])
+        || (esGuia() && miBloque() in resource.data.bloques
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['by', 'updatedAt']));
+      allow delete: if esAdmin() || (esGuia() && resource.data.bloques == [miBloque()]);
     }
+
+    // Bloques: nombre, color y logo. El bailarín lee el suyo conociendo su id.
+    match /bloques/{b} {
+      allow get: if true;
+      allow list: if esProfesor();
+      allow create, update: if esAdmin() && bloqueValido(request.resource.data);
+      allow delete: if esAdmin();
+    }
+
     match /profesores/{c} {
-      allow read, write: if esProfesor();
+      allow get: if esAdmin() || (verificado() && c == correo());
+      allow list: if esAdmin();
+      allow create, update: if esAdmin() && perfilValido(request.resource.data);
+      allow delete: if esAdmin();
     }
+
     match /config/{d} {
       allow get: if true;
-      allow list, write: if esProfesor();
+      allow list, write: if esAdmin();
     }
   }
 }

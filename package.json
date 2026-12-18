@@ -8,7 +8,9 @@
     "test:todo": "npm test && npm run test:emu",
     "build": "node scripts/build.mjs",
     "emuladores": "firebase emulators:start --only firestore,auth --project demo-tobas",
-    "servir": "node scripts/servir.mjs public"
+    "servir": "node scripts/servir.mjs public",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/reglas.test.mjs\"",
+    "test:datos": "firebase emulators:exec --only firestore --project demo-tobas \"node --test tests/datos.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",
