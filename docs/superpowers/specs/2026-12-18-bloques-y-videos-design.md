@@ -81,6 +81,7 @@ La parte 1 cambia la forma de pasar lista; se prueba en ensayos reales antes de 
 - Bloques Auqakuna, Sumaqwarmi y Alkamari; se pueden agregar más. Auqakuna es el que ya está en el sistema.
 - Ensayan juntos, cada uno con su bloque; puede haber ensayos extra de un solo bloque.
 - Cada bloque tiene guía y sub guía. Cada guía ve **solo su bloque**.
+- Cada guía o sub guía pertenece a **un solo bloque**.
 - Solo el administrador sube videos. Videos en YouTube como "no listados" y también enlaces de Drive.
 - En la app, las carpetas de videos copian el orden de Drive (carpeta por paso).
 - Cada bloque tiene su logo, que el administrador sube.
