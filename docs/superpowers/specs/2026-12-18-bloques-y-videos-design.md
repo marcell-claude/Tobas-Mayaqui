@@ -31,8 +31,9 @@ puede tener su ensayo extra; los bailarines encuentran los videos de su bloque e
    - **Guía y sub guía** de un bloque, con los mismos permisos: ven y marcan solo su bloque, crean actividades
      solo para su bloque, agregan bailarines a su bloque y comparten sus códigos, ven el panel de su bloque.
      No agregan videos ni modifican otros bloques.
-5. **Videos de pasos** por bloque, en carpetas como en Drive. Enlaces de YouTube (se ven dentro de la app, con
-   "Más lento" y "Repetir") o de Drive (se abren aparte). Solo el administrador los agrega.
+5. **Videos de pasos** por bloque, en carpetas como en Drive. Enlaces de YouTube (se ven dentro de la app, y el
+   bailarín puede **repetir solo el tramo** que está aprendiendo, más lento si quiere) o de Drive (se abren
+   aparte). Solo el administrador los agrega.
 6. **Naranja de la agrupación** en toda la app.
 7. Conservar todo: los 30 bailarines y su historial pasan a Auqakuna, con sus mismos códigos.
 
@@ -199,9 +200,18 @@ escribir solo administrador.
 ### Pantallas
 
 - **Bailarín**: pestañas Asistencia · Videos. Videos muestra las carpetas de su bloque en orden, plegables.
-  YouTube se abre en una hoja con el reproductor de YouTube dentro de la app (dominio sin cookies) y dos botones:
-  **Más lento** (0,5×) y **Repetir** (vuelve a empezar al terminar). Drive y carpetas de Drive abren el enlace
-  aparte. Sin conexión: "Los videos necesitan internet".
+  Un video de YouTube se abre en una hoja con el reproductor de YouTube dentro de la app (dominio sin cookies,
+  con sus controles normales) y, debajo, controles para practicar. Los videos duran cerca de un minuto, así que
+  lo central es **repetir solo un tramo** (pedido del dueño al revisar el boceto):
+  - **Inicio aquí** y **Fin aquí** marcan el tramo en la posición actual. El video repite solo ese tramo: la app
+    revisa la posición varias veces por segundo y vuelve al inicio del tramo al pasar el fin. **Quitar tramo**
+    vuelve al video completo. Un fin antes del inicio se rechaza con un aviso.
+  - Barra propia con el tramo marcado en naranja; se arrastra para ubicarse. Botones **−5 s** y **+5 s**.
+  - **Velocidad** 0,5×, 0,75× y 1×.
+  - El tramo y la velocidad de cada video se recuerdan en ese teléfono.
+  - En iPhone y iPad el primer "play" tiene que ser un toque sobre el propio video (regla de Safari); después
+    los controles de la app funcionan.
+  Drive y carpetas de Drive abren el enlace aparte, sin estos controles. Sin conexión: "Los videos necesitan internet".
 - **Guía**: pestaña Videos de su bloque, solo para ver.
 - **Administrador**: pestaña Videos con selector de bloque; crear, renombrar, ordenar y eliminar carpetas;
   agregar, editar, ordenar y quitar videos pegando el enlace y escribiendo título y nota opcional. La app reconoce
@@ -218,7 +228,9 @@ Enlaces de YouTube aceptados: `watch?v=`, `youtu.be/`, `shorts/`, `embed/`, `liv
 3. Un guía sin bloque asignado no tiene acceso.
 4. Un guía que intenta listar bailarines o listas sin filtrar por su bloque recibe "sin permiso" (prueba de reglas).
 5. Un logo muy grande o un archivo que no es imagen: se achica o se rechaza con un aviso.
-6. Sin señal: marcar sigue funcionando como hoy. Crear bloques, mover bailarines y cambiar códigos piden conexión.
+6. Un video de YouTube que su dueño no permite insertar, o un enlace roto: la hoja muestra "Este video no se puede
+   ver aquí" y un botón para abrirlo en YouTube.
+7. Sin señal: marcar sigue funcionando como hoy. Crear bloques, mover bailarines y cambiar códigos piden conexión.
 
 ## Lo que hace el dueño (con pasos guiados)
 
