@@ -2,12 +2,13 @@
 // sobre la capa de datos de Firestore. Estados: P, T, J, F; sin marca no cuenta.
 import { pct } from '../calculo.js';
 import { formatearCodigo } from '../codigos.js';
+import { esSid } from '../listas.js';
 import {
   TIPOS, EST, $, esc, norm, todayStr, addDays, capi, fmtLong, fmtFull, fmtDow, fmtShort, fmtTime,
   splitSid, lvl, toast, descargar, copiar
 } from './comun.js';
 
-const VALID = /^\d{4}-\d{2}-\d{2}_(ensayo|presentacion|reunion)$/;
+const VALID = { test: esSid };
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const VACIO = { dancers: {}, sessions: {}, config: { minimo: 75, justifOk: true }, profesores: [], pendientes: false, cargado: false };
 

@@ -1,9 +1,10 @@
 // Vista de estudiante: solo lectura de su propia ficha.
 import { resumenBailarin } from '../calculo.js';
 import { formatearCodigo } from '../codigos.js';
+import { esSid } from '../listas.js';
 import { TIPOS, EST, esc, capi, fmtDow, lvl, splitSid } from './comun.js';
 
-const VALID = /^\d{4}-\d{2}-\d{2}_(ensayo|presentacion|reunion)$/;
+const VALID = { test: esSid };
 
 export function htmlEstudiante(f) {
   const r = resumenBailarin(f.registros, f.config), min = f.config.minimo, l = lvl(r.pct, min);

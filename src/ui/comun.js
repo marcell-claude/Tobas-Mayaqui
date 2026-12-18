@@ -1,3 +1,4 @@
+import { partesSid, fechaLocal } from '../listas.js';
 // Utilidades compartidas por las pantallas.
 export const TIPOS = { ensayo: 'Ensayo', presentacion: 'Presentación', reunion: 'Reunión' };
 export const EST = { P: 'Presente', T: 'Tarde', F: 'Falta', J: 'Justificada' };
@@ -9,7 +10,7 @@ export function esc(s) {
 export function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
 const pad = (n) => String(n).padStart(2, '0');
 export function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-export function todayStr() { return ymd(new Date()); }
+export function todayStr() { return fechaLocal(); }
 export function addDays(s, n) { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
 export function capi(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 export function fmtLong(s) { return new Date(s + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); }
@@ -19,7 +20,7 @@ export function fmtShort(s) { const p = s.split('-'); return p[2] + '/' + p[1]; 
 export function fmtTime(iso) {
   try { const d = new Date(iso); return d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); } catch (e) { return ''; }
 }
-export function splitSid(id) { const i = id.indexOf('_'); return { fecha: id.slice(0, i), tipo: id.slice(i + 1) }; }
+export const splitSid = partesSid;
 export function lvl(p, min) { if (p == null) return 'none'; return p >= min ? 'ok' : (p >= min - 15 ? 'warnc' : 'badc'); }
 
 export const guardado = {

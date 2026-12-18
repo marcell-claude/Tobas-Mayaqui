@@ -7,7 +7,8 @@ import {
   collection, doc, getDoc, getDocs, onSnapshot, writeBatch, deleteField, FieldPath
 } from 'firebase/firestore';
 import { generarCodigo, normalizarCodigo } from './codigos.js';
-import { desdeV1, SID } from './migracion.js';
+import { desdeV1 } from './migracion.js';
+import { SID_RE as SID } from './listas.js';
 
 const CONFIG_DEF = { minimo: 75, justifOk: true };
 const ESTADOS = ['P', 'T', 'J', 'F'];

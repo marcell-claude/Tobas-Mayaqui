@@ -1,6 +1,7 @@
 // Convierte un respaldo de la app antigua (version 1: una ficha por lista con la
 // asistencia de todos) al formato nuevo (version 2: registros dentro de cada bailarín).
-export const SID = /^\d{4}-\d{2}-\d{2}_(ensayo|presentacion|reunion)$/;
+import { SID_RE } from './listas.js';
+export { SID_RE as SID };
 const ESTADOS = ['P', 'T', 'J', 'F'];
 
 export function desdeV1(obj, generar) {
@@ -22,7 +23,7 @@ export function desdeV1(obj, generar) {
     };
   }
   for (const [sid, s] of Object.entries(obj.sessions)) {
-    if (!SID.test(sid) || !s) continue;
+    if (!SID_RE.test(sid) || !s) continue;
     const [fecha, tipo] = sid.split('_');
     listas[sid] = {
       fecha, tipo,
